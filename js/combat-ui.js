@@ -271,7 +271,14 @@ export class CombatUI {
       });
     }
 
-    if (event.type === 'ACTION_RESOLVED') {
+    if (event.type === 'ACTION_LOCKED') {
+      return t(lang, 'combat.msgActionLocked', {
+        actor: actorName,
+        next: this._getPlayerName(event.nextTurn),
+      });
+    }
+
+    if (event.type === 'TURN_RESOLVED' || event.type === 'ACTION_RESOLVED') {
       if (event.matchWinner) {
         return t(lang, 'combat.msgMatchWin', {
           winner: this._getPlayerName(event.matchWinner),
@@ -285,10 +292,18 @@ export class CombatUI {
           round: event.roundNumber,
         });
       }
+      if (event.outcome === 'SHOT_CLASH') {
+        return t(lang, 'combat.msgShotClash');
+      }
+      if (event.outcome === 'DOUBLE_HIT') {
+        return t(lang, 'combat.msgDoubleHit', { dmg: event.damageDealt });
+      }
       if (event.outcome === 'SHOT_HIT') {
-        return t(lang, 'combat.msgShotHit', {
+        const targetAct = event.target === 'player1' ? event.p1Action : event.p2Action;
+        return t(lang, 'combat.msgShotHitSimultaneous', {
           actor: actorName,
           target: targetName,
+          targetAction: this._getActionName(targetAct),
           dmg: event.damageDealt,
         });
       }
@@ -305,17 +320,14 @@ export class CombatUI {
           dmg: event.damageDealt,
         });
       }
-      if (event.outcome === 'RELOADED') {
-        return t(lang, 'combat.msgReloaded', {
-          actor: actorName,
-          gain: event.ammoDelta,
+      if (event.outcome === 'BOTH_RELOADED') {
+        return t(lang, 'combat.msgBothReloaded');
+      }
+      if (event.p1Action && event.p2Action) {
+        return t(lang, 'combat.msgSimultaneousNoDmg', {
+          p1Action: this._getActionName(event.p1Action),
+          p2Action: this._getActionName(event.p2Action),
         });
-      }
-      if (event.outcome === 'DEFENDING') {
-        return t(lang, 'combat.msgDefending', { actor: actorName });
-      }
-      if (event.outcome === 'WAITED') {
-        return t(lang, 'combat.msgWaited', { actor: actorName });
       }
     }
 

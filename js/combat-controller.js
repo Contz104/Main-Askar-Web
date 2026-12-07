@@ -10,7 +10,7 @@ import {
   COMBAT_RULES,
   getOpponentSlot,
 } from './combat-config.js';
-import { validateCombatAction, resolveCombatAction } from './combat-resolver.js';
+import { validateCombatAction, commitCombatAction } from './combat-resolver.js';
 
 export class CombatController {
   /**
@@ -37,6 +37,7 @@ export class CombatController {
       ammo: this.rules.startingAmmo,
       maxAmmo: this.rules.maxAmmo,
       currentAction: null,
+      hasLockedAction: false,
       isDefending: false,
       isAlive: true,
       isDefeated: false,
@@ -61,7 +62,12 @@ export class CombatController {
       turnNumber: 1,
       bestOfRounds: this.rules.bestOfRounds,
       winsRequired: this.rules.winsRequired,
+      roundStarter: starter,
       activeTurn: starter,
+      stagedActions: {
+        player1: null,
+        player2: null,
+      },
       roundWinner: null,
       matchWinner: null,
       scores: {
@@ -159,8 +165,8 @@ export class CombatController {
 
     this._isResolvingLock = true;
     try {
-      const actionToResolve = this.pendingAction;
-      const result = resolveCombatAction(this.state, actorSlot, actionToResolve, this.rules);
+      const actionToCommit = this.pendingAction;
+      const result = commitCombatAction(this.state, actorSlot, actionToCommit, this.rules);
 
       if (!result.ok) {
         this.pendingAction = null;
@@ -195,7 +201,12 @@ export class CombatController {
       phase: COMBAT_PHASES.ACTIVE_TURN,
       roundNumber: nextRoundNum,
       turnNumber: 1,
+      roundStarter: starter,
       activeTurn: starter,
+      stagedActions: {
+        player1: null,
+        player2: null,
+      },
       roundWinner: null,
       players: {
         player1: this._createPlayerStatus('player1', starter === 'player1'),
@@ -233,6 +244,10 @@ export class CombatController {
   getSnapshot() {
     return {
       ...this.state,
+      stagedActions: {
+        player1: Boolean(this.state.stagedActions?.player1),
+        player2: Boolean(this.state.stagedActions?.player2),
+      },
       scores: { ...this.state.scores },
       players: {
         player1: { ...this.state.players.player1 },

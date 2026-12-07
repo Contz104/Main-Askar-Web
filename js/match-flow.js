@@ -152,19 +152,12 @@ export class MatchFlowController {
     const game = this.getGame();
 
     if (event?.type === 'ACTION_SELECTED') {
-      const def = getCombatActionDef(event.action);
-      if (def) {
-        this.gestureState.setActiveSlot(event.actor);
-        this.gestureState.selectPending(event.actor, def.gestureId, { bypassDebounce: true });
-      }
+      // Keep choice secret from the Canvas during pass-and-play until BOTH players confirm
       this._emit();
       return;
     }
 
     if (event?.type === 'ACTION_CANCELLED') {
-      if (this.gestureState.players[event.actor]?.pendingGestureId) {
-        this.gestureState.cancel(event.actor, { bypassDebounce: true });
-      }
       this._emit();
       return;
     }
@@ -174,16 +167,26 @@ export class MatchFlowController {
       return;
     }
 
-    if (event?.type === 'ACTION_RESOLVED') {
+    if (event?.type === 'ACTION_LOCKED') {
+      // First player locked in secretly — clear old revealed gestures and pass turn to second player
+      this._clearArenaGestures();
+      this._enterTurnTransition(snap);
+      return;
+    }
+
+    if (event?.type === 'TURN_RESOLVED' || event?.type === 'ACTION_RESOLVED') {
       this.totalTurnsPlayed += 1;
 
-      // Display confirmed hand gesture on Canvas
-      const def = getCombatActionDef(event.action);
-      if (def) {
-        if (this.gestureState.players[event.actor]?.pendingGestureId !== def.gestureId) {
-          this.gestureState.selectPending(event.actor, def.gestureId, { bypassDebounce: true });
-        }
-        this.gestureState.confirm(event.actor, { bypassDebounce: true });
+      // Reveal BOTH players' confirmed hand gestures simultaneously on the Canvas!
+      const p1Def = getCombatActionDef(event.p1Action);
+      const p2Def = getCombatActionDef(event.p2Action);
+      if (p1Def) {
+        this.gestureState.selectPending('player1', p1Def.gestureId, { bypassDebounce: true });
+        this.gestureState.confirm('player1', { bypassDebounce: true });
+      }
+      if (p2Def) {
+        this.gestureState.selectPending('player2', p2Def.gestureId, { bypassDebounce: true });
+        this.gestureState.confirm('player2', { bypassDebounce: true });
       }
 
       if (snap.phase === COMBAT_PHASES.MATCH_OVER) {
@@ -349,7 +352,8 @@ export class MatchFlowController {
       s.players.player2.ammo = 1;
     } else if (scenarioId === 'guard-vs-shoot') {
       s.players.player1.ammo = 2;
-      s.players.player2.isDefending = true;
+      s.players.player2.ammo = 1;
+      s.stagedActions = { player1: null, player2: null };
     } else if (scenarioId === 'match-point') {
       s.roundNumber = 3;
       s.scores.player1 = 1;

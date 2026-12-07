@@ -43,6 +43,10 @@ export const COMBAT_RULES = Object.freeze({
   reloadAmmoGain: 1,
   // 0 = full damage block when defending; configurable (e.g. 0.5 for 50% reduction)
   defendDamageMultiplier: 0,
+  // Simultaneous reveal rules (both players lock in before resolution)
+  simultaneousResolution: true,
+  shootClashCancelsDamage: true,
+  reloadInterruptedByHit: false,
   bestOfRounds: 3,
   winsRequired: 2,
   firstRoundStarter: 'player1',
