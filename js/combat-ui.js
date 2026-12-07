@@ -10,7 +10,7 @@ import {
   COMBAT_PHASES,
   listCombatActions,
 } from './combat-config.js';
-import { t } from './i18n.js';
+import { t } from './i18n.js?v=0.9.6';
 
 export class CombatUI {
   /**
@@ -29,6 +29,8 @@ export class CombatUI {
     audioManager,
     isArenaActive,
     isInputLocked,
+    isHideLocalPreview,
+    onToggleHidePreview,
     onNextRound,
     onRestartMatch,
     language = 'en',
@@ -39,6 +41,8 @@ export class CombatUI {
     this.audio = audioManager;
     this.isArenaActive = isArenaActive;
     this.isInputLocked = isInputLocked || (() => false);
+    this.isHideLocalPreview = isHideLocalPreview || (() => false);
+    this.onToggleHidePreview = onToggleHidePreview || null;
     this.onNextRound = onNextRound || (() => this.combat.startNextRound());
     this.onRestartMatch = onRestartMatch || (() => this.combat.restartMatch());
     this.lang = language;
@@ -71,10 +75,14 @@ export class CombatUI {
       <div class="combat-toolbar">
         <div class="combat-turn-group">
           <span id="combat-turn-pill" class="combat-turn-pill">P1 TURN</span>
+          <span id="arena-turn-timer" class="turn-timer-pill" aria-live="off" hidden>⏱ 20s</span>
           <span id="combat-provisional-tag" class="combat-provisional-tag">PROVISIONAL</span>
         </div>
         <span id="combat-message-banner" class="combat-message-banner" role="status" aria-live="polite"></span>
-        <button type="button" id="btn-combat-restart-mini" class="arcade-btn arcade-btn-xs">RESTART</button>
+        <div class="combat-toolbar-actions">
+          <button type="button" id="btn-toggle-hide-preview" class="arcade-btn arcade-btn-xs btn-hide-preview" aria-pressed="false">HIDE PREVIEW: OFF</button>
+          <button type="button" id="btn-combat-restart-mini" class="arcade-btn arcade-btn-xs">RESTART</button>
+        </div>
       </div>
 
       <div id="combat-actions-grid" class="combat-actions-grid" role="group" aria-label="Combat actions">
@@ -116,8 +124,10 @@ export class CombatUI {
 
     this.elements = {
       turnPill: this.container.querySelector('#combat-turn-pill'),
+      turnTimer: this.container.querySelector('#arena-turn-timer'),
       provisionalTag: this.container.querySelector('#combat-provisional-tag'),
       messageBanner: this.container.querySelector('#combat-message-banner'),
+      btnHidePreview: this.container.querySelector('#btn-toggle-hide-preview'),
       btnRestartMini: this.container.querySelector('#btn-combat-restart-mini'),
       actionsGrid: this.container.querySelector('#combat-actions-grid'),
       confirmBar: this.container.querySelector('#combat-confirm-bar'),
@@ -166,6 +176,14 @@ export class CombatUI {
         Promise.resolve(this.onNextRound()).then((res) => {
           if (res?.ok) this.audio?.playSfx('uiStart');
         });
+        return;
+      }
+
+      if (event.target.closest('#btn-toggle-hide-preview')) {
+        if (!snap.online?.isOnline && typeof this.onToggleHidePreview === 'function') {
+          this.onToggleHidePreview();
+          this.audio?.playSfx('uiClick');
+        }
         return;
       }
 
@@ -297,6 +315,11 @@ export class CombatUI {
     }
 
     if (event.type === 'ACTION_SELECTED') {
+      if (!snap.online?.isOnline && this.isHideLocalPreview()) {
+        return t(lang, 'combat.msgSelectedHidden', {
+          player: actorName,
+        });
+      }
       return t(lang, 'combat.msgSelected', {
         player: actorName,
         action: this._getActionName(event.action),
@@ -490,8 +513,40 @@ export class CombatUI {
       }
     }
 
+    // 2b. Synchronized 20s Turn Timer right beside Player Turn (Online mode only)
+    if (this.elements.turnTimer) {
+      const timerEl = this.elements.turnTimer;
+      const showTimer = Boolean(online && online.status === 'ACTIVE');
+      timerEl.hidden = !showTimer;
+      if (showTimer) {
+        timerEl.classList.remove('is-warn', 'is-danger', 'is-paused');
+        if (online.isTimerPaused) {
+          timerEl.textContent = t(lang, 'onlineMatch.timerPaused');
+          timerEl.classList.add('is-paused');
+        } else if (online.isTimerExpired) {
+          timerEl.textContent = t(lang, 'onlineMatch.timerExpired');
+          timerEl.classList.add('is-danger');
+        } else {
+          timerEl.textContent = `⏱ ${online.turnRemainingSec}s`;
+          if (online.turnRemainingSec <= 5) timerEl.classList.add('is-danger');
+          else if (online.turnRemainingSec <= 10) timerEl.classList.add('is-warn');
+        }
+      }
+    }
+
     if (this.elements.provisionalTag) {
       this.elements.provisionalTag.textContent = t(lang, 'common.provisional');
+    }
+
+    const hidePreviewActive = !online && Boolean(this.isHideLocalPreview());
+    if (this.elements.btnHidePreview) {
+      this.elements.btnHidePreview.hidden = Boolean(online);
+      this.elements.btnHidePreview.classList.toggle('is-active', hidePreviewActive);
+      this.elements.btnHidePreview.setAttribute('aria-pressed', String(hidePreviewActive));
+      this.elements.btnHidePreview.textContent = t(
+        lang,
+        hidePreviewActive ? 'combat.hidePreviewOn' : 'combat.hidePreviewOff'
+      );
     }
 
     if (this.elements.btnRestartMini) {
@@ -541,12 +596,13 @@ export class CombatUI {
 
       const check = ctrl.validateAction(viewedSlot, def.id);
       const isSelected = canActNow && snap.pendingAction === def.id;
+      const showSelectedHighlight = isSelected && !hidePreviewActive;
 
       // Disable buttons during transitions, opponent's turn (online), or after round/match ends
       btn.disabled = !canActNow;
-      btn.classList.toggle('is-pending', isSelected);
+      btn.classList.toggle('is-pending', showSelectedHighlight);
       btn.classList.toggle('is-unavailable', canActNow && !check.ok);
-      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.setAttribute('aria-pressed', String(showSelectedHighlight));
     });
 
     // 5. Confirm / Cancel Bar vs Round/Match Result Bar
@@ -555,7 +611,10 @@ export class CombatUI {
     }
     if (this.elements.btnConfirm) {
       this.elements.btnConfirm.disabled = !canActNow || !snap.pendingAction;
-      this.elements.btnConfirm.textContent = t(lang, 'combat.confirmBtn');
+      this.elements.btnConfirm.textContent =
+        hidePreviewActive && snap.pendingAction
+          ? t(lang, 'combat.confirmHiddenBtn')
+          : t(lang, 'combat.confirmBtn');
     }
     if (this.elements.btnCancel) {
       this.elements.btnCancel.disabled = !canActNow || !snap.pendingAction;

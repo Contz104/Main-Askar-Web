@@ -7,7 +7,7 @@
 
 import { GAME_CONFIG } from './config.js?v=0.9.5';
 import { NavigationManager } from './navigation.js';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.5';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.6';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';
 
@@ -203,13 +203,12 @@ export class UIController {
       btnResultRematch: document.getElementById('btn-result-rematch'),
       btnResultMenu: document.getElementById('btn-result-menu'),
 
-      // Phase 9.5 Online Arena Bar (Room, Mode, 20s Turn Timer, Mutual End Match)
+      // Phase 9.5 Online Arena Bar (Room, Mode, Mutual End Match; 20s timer sits next to Player Turn in CombatUI)
       arenaOnlineBar: document.getElementById('arena-online-bar'),
       arenaOnlineRoom: document.getElementById('arena-online-room'),
       arenaOnlineMode: document.getElementById('arena-online-mode'),
       arenaOnlineRole: document.getElementById('arena-online-role'),
       arenaOnlineConn: document.getElementById('arena-online-conn'),
-      arenaTurnTimer: document.getElementById('arena-turn-timer'),
       arenaOpponentStatus: document.getElementById('arena-opponent-status'),
       btnEndMatch: document.getElementById('btn-end-match'),
 
@@ -1182,25 +1181,6 @@ export class UIController {
             online.localConnected ? 'firebase.statusConnected' : 'onlineMatch.youReconnecting'
           );
           this.elements.arenaOnlineConn.classList.toggle('is-offline', !online.localConnected);
-        }
-        if (this.elements.arenaTurnTimer) {
-          const timerEl = this.elements.arenaTurnTimer;
-          const isMatchRunning = online.status === 'ACTIVE';
-          timerEl.hidden = !isMatchRunning;
-          if (isMatchRunning) {
-            timerEl.classList.remove('is-warn', 'is-danger', 'is-paused');
-            if (online.isTimerPaused) {
-              timerEl.textContent = t(lang, 'onlineMatch.timerPaused');
-              timerEl.classList.add('is-paused');
-            } else if (online.isTimerExpired) {
-              timerEl.textContent = t(lang, 'onlineMatch.timerExpired');
-              timerEl.classList.add('is-danger');
-            } else {
-              timerEl.textContent = `⏱ ${online.turnRemainingSec}s`;
-              if (online.turnRemainingSec <= 5) timerEl.classList.add('is-danger');
-              else if (online.turnRemainingSec <= 10) timerEl.classList.add('is-warn');
-            }
-          }
         }
         if (this.elements.arenaOpponentStatus) {
           if (online.opponentConnected) {

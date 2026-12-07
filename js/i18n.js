@@ -333,6 +333,10 @@ export const TRANSLATIONS = Object.freeze({
     'onlineMatch.closedMutualTitle': 'MATCH ENDED BY AGREEMENT',
     'onlineMatch.closedMutualSub': 'Both players agreed to end the match — No winner awarded.',
     'onlineMatch.noWinner': 'NO WINNER',
+    'combat.hidePreviewOff': 'HIDE PREVIEW: OFF',
+    'combat.hidePreviewOn': 'HIDE PREVIEW: ON',
+    'combat.msgSelectedHidden': '{player} SELECTED A HIDDEN ACTION — PRESS CONFIRM.',
+    'combat.confirmHiddenBtn': 'CONFIRM HIDDEN ACTION',
     'onlineMatch.realLifeSub': 'ONLINE REAL LIFE MODE • 1-HIT ELIMINATION',
   }),
 
@@ -663,6 +667,10 @@ export const TRANSLATIONS = Object.freeze({
     'onlineMatch.closedMutualTitle': 'PERLAWANAN DITAMATKAN BERSAMA',
     'onlineMatch.closedMutualSub': 'Kedua-dua pemain bersetuju menamatkan perlawanan — Tiada pemenang.',
     'onlineMatch.noWinner': 'TIADA PEMENANG',
+    'combat.hidePreviewOff': 'SOROK PRATONTON: OFF',
+    'combat.hidePreviewOn': 'SOROK PRATONTON: ON',
+    'combat.msgSelectedHidden': '{player} MEMILIH AKSI RAHSIA — TEKAN SAHKAN.',
+    'combat.confirmHiddenBtn': 'SAHKAN AKSI RAHSIA',
     'onlineMatch.realLifeSub': 'MOD REAL LIFE ONLINE • PENYINGKIRAN 1 TEMBAKAN',
   }),
 });

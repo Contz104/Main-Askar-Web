@@ -1500,8 +1500,27 @@ body.scanlines-on .crt-overlay {
 
 .combat-turn-group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.combat-toolbar-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-toolbar-actions [hidden],
+.combat-turn-group [hidden] {
+  display: none;
+}
+
+.btn-hide-preview.is-active {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(164, 122, 28, 0.45), rgba(40, 30, 10, 0.96));
+  color: var(--gold-bright);
 }
 
 .combat-turn-pill {
@@ -2472,8 +2491,12 @@ body.scanlines-on .crt-overlay {
 }
 
 @media (min-width: 769px) {
+  .screen-arena {
+    padding-top: 44px;
+  }
+
   .arena-online-bar {
-    padding-right: 172px;
+    padding-right: 10px;
   }
 }
 

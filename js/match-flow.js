@@ -64,7 +64,47 @@ export class MatchFlowController {
     this.matchEndedAt = 0;
     this.totalTurnsPlayed = 0;
     this.isTransitionLocked = false;
+    this.hideLocalPreview = this._loadHideLocalPreview();
     this._timers = new Set();
+  }
+
+  _loadHideLocalPreview() {
+    try {
+      return window.localStorage.getItem('mainAskarLocalHidePreview') === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  setHideLocalPreview(hidden) {
+    this.hideLocalPreview = Boolean(hidden);
+    try {
+      window.localStorage.setItem('mainAskarLocalHidePreview', String(this.hideLocalPreview));
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    const snap = this.combat.getSnapshot();
+    const activeSlot = snap?.activeTurn;
+    if (this.hideLocalPreview) {
+      for (const slot of ['player1', 'player2']) {
+        if (this.gestureState.players[slot]?.pendingGestureId) {
+          this.gestureState.cancel(slot, { bypassDebounce: true });
+        }
+      }
+    } else if (activeSlot && snap?.pendingAction && snap.phase === COMBAT_PHASES.ACTIVE_TURN) {
+      const def = getCombatActionDef(snap.pendingAction);
+      if (def) {
+        this.gestureState.selectPending(activeSlot, def.gestureId, { bypassDebounce: true });
+      }
+    }
+
+    this._emit();
+    return this.hideLocalPreview;
+  }
+
+  toggleHideLocalPreview() {
+    return this.setHideLocalPreview(!this.hideLocalPreview);
   }
 
   _schedule(fn, delayMs) {
@@ -156,12 +196,24 @@ export class MatchFlowController {
     const game = this.getGame();
 
     if (event?.type === 'ACTION_SELECTED') {
-      // Keep choice secret from the Canvas during pass-and-play until BOTH players confirm
+      if (this.hideLocalPreview) {
+        if (this.gestureState.players[event.actor]?.pendingGestureId) {
+          this.gestureState.cancel(event.actor, { bypassDebounce: true });
+        }
+      } else {
+        const def = getCombatActionDef(event.action);
+        if (def) {
+          this.gestureState.selectPending(event.actor, def.gestureId, { bypassDebounce: true });
+        }
+      }
       this._emit();
       return;
     }
 
     if (event?.type === 'ACTION_CANCELLED') {
+      if (this.gestureState.players[event.actor]?.pendingGestureId) {
+        this.gestureState.cancel(event.actor, { bypassDebounce: true });
+      }
       this._emit();
       return;
     }

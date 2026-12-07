@@ -14,17 +14,17 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js?v=0.9.5';
-import { CombatUI } from './combat-ui.js?v=0.9.5';
-import { MatchFlowController } from './match-flow.js?v=0.9.5';
+import { CombatUI } from './combat-ui.js?v=0.9.6';
+import { MatchFlowController } from './match-flow.js?v=0.9.6';
 import { DevToolsController } from './dev-tools.js';
 import { AudioManager } from './audio.js?v=0.9.5';
 import { TurnAlertManager } from './turn-alert.js?v=0.9.5';
 import { Game } from './game.js?v=0.9.5';
-import { UIController } from './ui.js?v=0.9.5';
+import { UIController } from './ui.js?v=0.9.6';
 import { firebaseService } from './firebase.js';
 import { RoomManager } from './room-manager.js?v=0.9.5';
 import { OnlineMatchManager } from './online-match.js?v=0.9.5';
-import { t } from './i18n.js?v=0.9.5';
+import { t } from './i18n.js?v=0.9.6';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -129,7 +129,7 @@ async function bootstrap() {
       matchFlow?.rematch();
     },
     onRetryFirebase: () => {
-      firebaseService.reconnect().catch(() => {});
+      firebaseService.reconnect().catch(() => { });
     },
     onCreateRoom: (opts) => roomManager?.createRoom(opts),
     onJoinRoom: (code, opts) => roomManager?.joinRoom(code, opts),
@@ -186,7 +186,6 @@ async function bootstrap() {
   });
 
   // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start -> Phase 9 Arena handoff)
-  let lastAutoEnteredMatchId = null;
   roomManager = new RoomManager({
     firebaseService,
     onRoomChange: (lobbySnap) => {
@@ -196,12 +195,10 @@ async function bootstrap() {
         !lobbySnap.isBusy &&
         lobbySnap.status === 'STARTING' &&
         lobbySnap.matchId &&
-        lobbySnap.matchId !== lastAutoEnteredMatchId &&
-        (!onlineMatch.isActive || onlineMatch.matchId !== lobbySnap.matchId)
+        !onlineMatch.isActive
       ) {
-        lastAutoEnteredMatchId = lobbySnap.matchId;
         ui._setDockTab('combat');
-        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => {});
+        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => { });
       }
     },
     onRoomNotice: (notice) => {
@@ -255,6 +252,8 @@ async function bootstrap() {
         onlineMatch?.isActive
           ? Boolean(onlineMatch.isTransitionLocked)
           : Boolean(matchFlow?.isTransitionLocked),
+      isHideLocalPreview: () => Boolean(matchFlow?.hideLocalPreview),
+      onToggleHidePreview: () => matchFlow?.toggleHideLocalPreview(),
       onNextRound: () =>
         onlineMatch?.isActive ? onlineMatch.startNextRound() : matchFlow?.proceedNextRound(),
       onRestartMatch: () =>

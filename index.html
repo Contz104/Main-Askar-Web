@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.9.5">
+  <link rel="stylesheet" href="./css/style.css?v=0.9.6">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -694,7 +694,6 @@
             <span id="arena-online-conn" class="arena-online-conn is-online">CONNECTED</span>
           </div>
           <div class="arena-online-right">
-            <span id="arena-turn-timer" class="turn-timer-pill" aria-live="off">⏱ 20s</span>
             <span id="arena-opponent-status" class="arena-opponent-status is-online">OPPONENT ONLINE</span>
             <button type="button" id="btn-end-match" class="arcade-btn arcade-btn-xs" data-i18n="onlineMatch.endMatchBtn">
               END MATCH
@@ -810,54 +809,10 @@
           </div>
         </div>
 
-        <!-- Bottom Dock (Phase 5 Local Combat + Preserved Phase 4 Gestures & Phase 3 Animations) -->
+        <!-- Bottom Combat Controls Dock -->
         <footer class="arena-dock">
-          <div class="dock-status-bar">
-            <div class="dock-tabs" role="tablist" aria-label="Arena control mode">
-              <button type="button" role="tab" class="arcade-btn arcade-btn-xs is-selected" data-dock-tab="combat" aria-selected="true" data-i18n="arena.tabCombat">
-                COMBAT
-              </button>
-              <button type="button" role="tab" class="arcade-btn arcade-btn-xs" data-dock-tab="gestures" aria-selected="false" data-i18n="arena.tabGestures">
-                GESTURES
-              </button>
-              <button type="button" role="tab" class="arcade-btn arcade-btn-xs" data-dock-tab="animations" aria-selected="false" data-i18n="arena.tabAnimations">
-                ANIMATIONS
-              </button>
-            </div>
-            <span id="arena-interaction-hint" class="dock-hint" data-i18n="arena.hintDefault">
-              PLAY LOCAL 1v1 COMBAT BELOW • BEST OF 3
-            </span>
-            <button type="button" id="btn-toggle-guides" class="arcade-btn arcade-btn-xs">
-              GUIDES: OFF
-            </button>
-          </div>
-
-          <!-- Tab 1: Phase 5 Local 1v1 Combat Mechanics (rendered dynamically by CombatUI) -->
-          <div id="dock-panel-combat" class="dock-panel" role="tabpanel">
+          <div id="dock-panel-combat" class="dock-panel">
             <div id="combat-selector-panel" class="gesture-selector-panel combat-selector-panel"></div>
-          </div>
-
-          <!-- Tab 2: Preserved Phase 4 Hand Gesture Selector -->
-          <div id="dock-panel-gestures" class="dock-panel" role="tabpanel" hidden>
-            <div id="gesture-selector-panel" class="gesture-selector-panel"></div>
-          </div>
-
-          <!-- Tab 2: Preserved Phase 3 Character Animation Controls -->
-          <div id="dock-panel-animations" class="dock-panel" role="tabpanel" hidden>
-            <div class="anim-panel-top">
-              <div class="anim-target-group" role="group" aria-label="Animation target">
-                <button type="button" class="arcade-btn arcade-btn-xs is-selected" data-anim-target="both" aria-pressed="true" data-i18n="arena.targetBoth">BOTH</button>
-                <button type="button" class="arcade-btn arcade-btn-xs" data-anim-target="player1" aria-pressed="false" data-i18n="arena.targetP1">P1 RED</button>
-                <button type="button" class="arcade-btn arcade-btn-xs" data-anim-target="player2" aria-pressed="false" data-i18n="arena.targetP2">P2 BLUE</button>
-              </div>
-            </div>
-            <div class="anim-states-bar" role="group" aria-label="Character animation states">
-              <button type="button" class="arcade-btn arcade-btn-xs is-selected" data-anim-state="IDLE" aria-pressed="true" data-i18n="arena.stateIdle">IDLE</button>
-              <button type="button" class="arcade-btn arcade-btn-xs" data-anim-state="WALK" aria-pressed="false" data-i18n="arena.stateWalk">WALK</button>
-              <button type="button" class="arcade-btn arcade-btn-xs" data-anim-state="READY" aria-pressed="false" data-i18n="arena.stateReady">READY</button>
-              <button type="button" class="arcade-btn arcade-btn-xs" data-anim-state="VICTORY" aria-pressed="false" data-i18n="arena.stateVictory">VICTORY</button>
-              <button type="button" class="arcade-btn arcade-btn-xs" data-anim-state="DEFEAT" aria-pressed="false" data-i18n="arena.stateDefeat">DEFEAT</button>
-            </div>
           </div>
         </footer>
       </div>
@@ -917,6 +872,6 @@
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.9.5"></script>
+  <script type="module" src="./js/main.js?v=0.9.6"></script>
 </body>
 </html>
