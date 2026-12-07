@@ -16,6 +16,7 @@ export class AudioManager {
     this.bgmKey = 'bgmKampung';
     this.bgmAudio = null;
     this.userUnlocked = false;
+    this._activeSfx = new Set();
 
     this._bindUnlockGesture();
   }
@@ -67,9 +68,36 @@ export class AudioManager {
    */
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (!this.muted) {
+      this.userUnlocked = true;
+    }
+
     if (this.bgmAudio) {
       this.bgmAudio.muted = this.muted;
+      this.bgmAudio.volume = this.muted ? 0 : this.bgmVolume;
+      if (this.muted) {
+        try {
+          this.bgmAudio.pause();
+        } catch {
+          // Ignore pause errors
+        }
+      }
     }
+
+    // Immediately silence any currently playing SFX clones when muting
+    if (this.muted) {
+      for (const sfx of Array.from(this._activeSfx)) {
+        try {
+          sfx.muted = true;
+          sfx.volume = 0;
+          sfx.pause();
+        } catch {
+          // Ignore
+        }
+      }
+      this._activeSfx.clear();
+    }
+
     this._syncBgmPlayback();
   }
 
@@ -81,6 +109,7 @@ export class AudioManager {
     if (!this.bgmAudio) return;
     this.bgmAudio.muted = this.muted;
     if (this.muted || this.bgmVolume <= 0) {
+      this.bgmAudio.volume = 0;
       if (!this.bgmAudio.paused) {
         this.bgmAudio.pause();
       }
@@ -91,8 +120,15 @@ export class AudioManager {
     this.bgmAudio.volume = this.bgmVolume;
     if (this.bgmAudio.paused) {
       const p = this.bgmAudio.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          // Guard against race where user muted while play() promise was pending
+          if (this.muted || this.bgmVolume <= 0) {
+            this.bgmAudio.muted = true;
+            this.bgmAudio.volume = 0;
+            this.bgmAudio.pause();
+          }
+        }).catch(() => {
           // Safely ignore autoplay restrictions until user gesture
         });
       }
@@ -110,11 +146,16 @@ export class AudioManager {
 
     try {
       const clone = baseAudio.cloneNode();
+      clone.muted = false;
       clone.volume = Math.min(1, this.sfxVolume * 0.65);
+      this._activeSfx.add(clone);
+      const cleanup = () => this._activeSfx.delete(clone);
+      clone.addEventListener('ended', cleanup, { once: true });
+      clone.addEventListener('error', cleanup, { once: true });
       const p = clone.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
-          // Ignore browser autoplay restrictions
+          cleanup();
         });
       }
     } catch {

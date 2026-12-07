@@ -17,12 +17,12 @@ import { CombatController } from './combat-controller.js';
 import { CombatUI } from './combat-ui.js';
 import { MatchFlowController } from './match-flow.js';
 import { DevToolsController } from './dev-tools.js';
-import { AudioManager } from './audio.js';
+import { AudioManager } from './audio.js?v=0.8.1';
 import { Game } from './game.js';
-import { UIController } from './ui.js';
+import { UIController } from './ui.js?v=0.8.1';
 import { firebaseService } from './firebase.js';
 import { RoomManager } from './room-manager.js';
-import { t } from './i18n.js';
+import { t } from './i18n.js?v=0.8.1';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');

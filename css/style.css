@@ -2414,7 +2414,7 @@ body.scanlines-on .crt-overlay {
   position: fixed;
   top: 12px;
   right: 14px;
-  z-index: 800;
+  z-index: 850;
 }
 
 .global-mute-btn {
