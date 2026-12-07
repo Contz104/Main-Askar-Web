@@ -10,10 +10,10 @@ export const GAME_CONFIG = Object.freeze({
   title: 'MAIN ASKAR ONLINE',
   developer: 'Starless Studio',
   subtitle: 'PERTARUNGAN PADANG KAMPUNG',
-  version: '0.8.0',
+  version: '0.9.0',
   genre: 'Casual / Competitive',
   platform: 'Web Browser',
-  phase: 'PHASE 8 — ONLINE ROOM SYSTEM',
+  phase: 'PHASE 9 — MULTIPLAYER MATCH SYSTEM',
 
   // Internal pixel-art canvas resolution (16:9 widescreen, 16-bit native scale)
   canvas: Object.freeze({

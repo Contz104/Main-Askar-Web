@@ -6,10 +6,10 @@ A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian chil
 
 ## Project Status
 
-- **Current Phase:** Phase 8 — Online Room System (`v0.8.0`)
+- **Current Phase:** Phase 9 — Multiplayer Match System (`v0.9.0`)
 - **Developer:** Starless Studio
-- **Implemented:** Complete Phase 1–7 Local 1v1 game simulation (with simultaneous secret confirm & reveal combat) + Firebase Spark Realtime Database & Anonymous Auth foundation + **Phase 8 Online Room System** (`js/room-manager.js`, updated `database.rules.json`): private room creation with unique 6-character codes, room joining with full validation (exists, max 2 players, closed/expired checks), live Waiting Lobby UI, per-player Ready system, Host-only match start, and `onDisconnect` reconnect handling.
-- **Deferred to Future Phases:** Online combat synchronization (Phase 9) and automatic Quick Match matchmaking.
+- **Implemented:** Complete Phase 1–8 features + **Real-Time Online 1v1 Multiplayer Match System** (`js/online-match.js`, updated `database.rules.json`): Host-initialized online matches from Waiting Lobby rooms, synchronized turn-based simultaneous confirm/reveal combat (`SHOOT`, `RELOAD`, `DEFEND`, `WAIT`), immutable append-only `turnActions/{currentTurnKey}` validation, atomic Firebase `runTransaction` resolution, Best-of-3 round & match result sync, mutual-agreement Rematch, and graceful disconnect/reconnect grace handling (all on **Firebase Spark Free Plan**).
+- **Deferred to Future Phases:** Automatic Quick Match matchmaking & final release polish.
 
 ---
 
@@ -58,7 +58,8 @@ main-askar-online/
 │   ├── ui.js                   # Menu UI, Join Room validation, settings persistence, HUD & Firebase status sync
 │   ├── firebase-config.js      # Centralized Firebase Web SDK URLs, Spark config & DB paths
 │   ├── firebase.js             # Firebase Realtime Database service, Anonymous Auth & sync helpers
-│   └── room-manager.js         # Phase 8 Online Room creation, joining, lobby, ready & presence sync
+│   ├── room-manager.js         # Phase 8 Online Room creation, joining, lobby, ready & presence sync
+│   └── online-match.js         # Phase 9 Real-time Online 1v1 Match sync, transactions & rematch
 ├── assets/
 │   ├── characters/
 │   │   ├── player1-idle.png
@@ -189,13 +190,16 @@ All assets and scripts use relative paths (`./assets/...`, `./js/...`, `./css/..
 │   └── players/
 │       ├── player1/  { uid, displayName, role: 'host', ready, connected, joinedAt, lastSeen }
 │       └── player2/  { uid, displayName, role: 'guest', ready, connected, joinedAt, lastSeen }
-└── matches/{matchId} (prepared for future multiplayer phases)
-    ├── player1Uid    (string, immutable)
-    ├── player2Uid    (string, immutable)
-    ├── round         (number 1–5)
-    ├── phase         ('active' | 'round_over' | 'match_over')
-    ├── activeTurn    ('player1' | 'player2')
-    └── updatedAt     (number)
+├── matches/{matchId} (Phase 9 real-time online 1v1 matches)
+    ├── roomCode, hostId, status ('ACTIVE'|'ROUND_OVER'|'MATCH_OVER'|'ABANDONED')
+    ├── roundNumber, turnNumber, actionSeq, currentTurnKey ('a0', 'a1', ...)
+    ├── roundStarter, activeTurn, roundWinner, matchWinner, rematchCount
+    ├── scores: { player1, player2 }
+    ├── players/{player1|player2}: { uid, displayName, health, maxHealth, ammo, maxAmmo, isDefending, currentAction, connected, disconnectedAt }
+    ├── stagedActions: { player1, player2 }
+    ├── turnActions/{seqKey}: { seq, turnNumber, roundNumber, actor, uid, action, submittedAt } (append-only, rule-validated)
+    ├── rematchRequests: { player1, player2 } (self-only booleans; both true required to reset match)
+    └── lastEvent: { seq, type, outcome, p1Action, p2Action, actor, target, damageDealt, ... }
 ```
 
 ---

@@ -5,7 +5,7 @@
  * Anonymous Auth foundation with live connection status indicators.
  */
 
-import { GAME_CONFIG } from './config.js';
+import { GAME_CONFIG } from './config.js?v=0.9.0';
 import { listCharacterConfigs } from './character-config.js';
 import { listGestures } from './gesture-config.js';
 import { AssetLoader } from './asset-loader.js';
@@ -14,15 +14,16 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js';
-import { CombatUI } from './combat-ui.js';
+import { CombatUI } from './combat-ui.js?v=0.9.0';
 import { MatchFlowController } from './match-flow.js';
 import { DevToolsController } from './dev-tools.js';
-import { AudioManager } from './audio.js?v=0.8.1';
+import { AudioManager } from './audio.js?v=0.9.0';
 import { Game } from './game.js';
-import { UIController } from './ui.js?v=0.8.1';
+import { UIController } from './ui.js?v=0.9.0';
 import { firebaseService } from './firebase.js';
-import { RoomManager } from './room-manager.js';
-import { t } from './i18n.js?v=0.8.1';
+import { RoomManager } from './room-manager.js?v=0.9.0';
+import { OnlineMatchManager } from './online-match.js?v=0.9.0';
+import { t } from './i18n.js?v=0.9.0';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -41,6 +42,7 @@ async function bootstrap() {
   let matchFlow = null;
   let devTools = null;
   let roomManager = null;
+  let onlineMatch = null;
 
   const gestureState = new GestureStateManager({
     onChange: () => {
@@ -51,6 +53,7 @@ async function bootstrap() {
 
   const combatController = new CombatController({
     onChange: (snap, event) => {
+      if (onlineMatch?.isActive) return;
       matchFlow?.handleCombatChange(snap, event);
       combatUI?.sync(snap, event);
       devTools?.refreshInspector();
@@ -60,18 +63,32 @@ async function bootstrap() {
   const ui = new UIController({
     audioManager,
     onStartLocalMatch: () => {
+      onlineMatch?.leaveMatch({ silent: true });
       ui._setDockTab('combat');
       matchFlow?.startLocalMatch();
     },
     onReturnToMenu: () => {
-      matchFlow?.returnToMenu();
+      if (onlineMatch?.isActive) {
+        onlineMatch.leaveMatch();
+        roomManager?.leaveRoom();
+        ui.navigation.goHome();
+      } else {
+        matchFlow?.returnToMenu();
+      }
     },
     onEnterArena: () => {
       game?.start();
     },
     onExitArena: () => {
       game?.stop();
-      matchFlow?.handleArenaExited();
+      if (onlineMatch?.isActive) {
+        if (ui.navigation.currentScreen !== 'match-result') {
+          onlineMatch.leaveMatch();
+          roomManager?.leaveRoom();
+        }
+      } else {
+        matchFlow?.handleArenaExited();
+      }
     },
     onGuidesToggle: (enabled) => {
       game?.setShowGuides(enabled);
@@ -88,9 +105,16 @@ async function bootstrap() {
       matchFlow?.finishIntro();
     },
     onProceedNextRound: () => {
-      matchFlow?.proceedNextRound();
+      if (onlineMatch?.isActive) {
+        return onlineMatch.startNextRound();
+      }
+      return matchFlow?.proceedNextRound();
     },
     onRematch: () => {
+      if (onlineMatch?.isActive) {
+        onlineMatch.requestRematch();
+        return;
+      }
       ui._setDockTab('combat');
       matchFlow?.rematch();
     },
@@ -100,19 +124,55 @@ async function bootstrap() {
     onCreateRoom: (opts) => roomManager?.createRoom(opts),
     onJoinRoom: (code, opts) => roomManager?.joinRoom(code, opts),
     onToggleReady: () => roomManager?.toggleReady(),
-    onStartOnlineMatch: () => roomManager?.startMatch(),
+    onStartOnlineMatch: async () => {
+      if (!roomManager || !onlineMatch) return { ok: false };
+      const initRes = await onlineMatch.initializeMatchFromRoom(
+        roomManager.currentRoomCode,
+        roomManager.currentRoom
+      );
+      if (!initRes.ok) return initRes;
+      return roomManager.startMatch(initRes.matchId);
+    },
     onLeaveRoom: () => roomManager?.leaveRoom(),
+    onClaimForfeit: () => onlineMatch?.claimDisconnectVictory(),
   });
 
-  // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start)
+  // Phase 9: Real-Time Online 1v1 Match Manager (reuses CombatUI, Arena & combat-resolver)
+  onlineMatch = new OnlineMatchManager({
+    firebaseService,
+    gestureState,
+    getGame: () => game,
+    navigation: ui.navigation,
+    audioManager,
+    onUpdate: (flowSnap, event) => {
+      if (!flowSnap) return;
+      ui.syncMatchFlowUI(flowSnap);
+      combatUI?.sync(flowSnap.combat, event);
+    },
+  });
+
+  // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start -> Phase 9 Arena handoff)
   roomManager = new RoomManager({
     firebaseService,
     onRoomChange: (lobbySnap) => {
       ui.syncLobbyUI(lobbySnap);
+      if (
+        lobbySnap.inRoom &&
+        lobbySnap.status === 'STARTING' &&
+        lobbySnap.matchId &&
+        !onlineMatch.isActive
+      ) {
+        ui._setDockTab('combat');
+        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => {});
+      }
     },
     onRoomNotice: (notice) => {
       if (notice?.code === 'MATCH_STARTING') {
         audioManager.playSfx('uiStart');
+        if (notice.matchId && !onlineMatch.isActive) {
+          ui._setDockTab('combat');
+          onlineMatch.enterMatch(notice.matchId).catch(() => {});
+        }
       } else if (notice?.code === 'ROOM_CLOSED') {
         audioManager.playSfx('uiError');
       }
@@ -141,17 +201,23 @@ async function bootstrap() {
     },
   });
 
-  // Mount Phase 5/6 Local 1v1 Combat UI inside the Arena dock
+  // Mount Local + Online 1v1 Combat UI inside the Arena dock
   const combatContainer = document.getElementById('combat-selector-panel');
   if (combatContainer) {
     combatUI = new CombatUI({
       container: combatContainer,
       combatController,
+      getActiveController: () => (onlineMatch?.isActive ? onlineMatch : combatController),
       audioManager,
       isArenaActive: () => ui.navigation.currentScreen === 'arena',
-      isInputLocked: () => Boolean(matchFlow?.isTransitionLocked),
-      onNextRound: () => matchFlow?.proceedNextRound(),
-      onRestartMatch: () => matchFlow?.rematch({ skipIntro: true }),
+      isInputLocked: () =>
+        onlineMatch?.isActive
+          ? Boolean(onlineMatch.isTransitionLocked)
+          : Boolean(matchFlow?.isTransitionLocked),
+      onNextRound: () =>
+        onlineMatch?.isActive ? onlineMatch.startNextRound() : matchFlow?.proceedNextRound(),
+      onRestartMatch: () =>
+        onlineMatch?.isActive ? null : matchFlow?.rematch({ skipIntro: true }),
       language: ui.settings.language,
     });
   }
@@ -246,6 +312,7 @@ async function bootstrap() {
     getMatchFlow: () => matchFlow,
     getFirebaseService: () => firebaseService,
     getRoomManager: () => roomManager,
+    getOnlineMatch: () => onlineMatch,
     enableDevMode: (on = true) => devTools?.setEnabled(on),
   };
 

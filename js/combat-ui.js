@@ -25,6 +25,7 @@ export class CombatUI {
   constructor({
     container,
     combatController,
+    getActiveController,
     audioManager,
     isArenaActive,
     isInputLocked,
@@ -34,6 +35,7 @@ export class CombatUI {
   }) {
     this.container = container;
     this.combat = combatController;
+    this.getActiveController = getActiveController || (() => this.combat);
     this.audio = audioManager;
     this.isArenaActive = isArenaActive;
     this.isInputLocked = isInputLocked || (() => false);
@@ -41,6 +43,7 @@ export class CombatUI {
     this.onRestartMatch = onRestartMatch || (() => this.combat.restartMatch());
     this.lang = language;
     this._bound = false;
+    this._lastSnap = null;
 
     this.hud = {
       p1Card: document.querySelector('.player-hud-left'),
@@ -134,30 +137,35 @@ export class CombatUI {
 
     this.container.addEventListener('click', (event) => {
       if (this.isInputLocked()) return;
+      const ctrl = this.getActiveController();
+      const snap = ctrl?.getSnapshot?.();
+      if (!snap) return;
 
       const actionBtn = event.target.closest('button[data-combat-action]');
       if (actionBtn && !actionBtn.disabled) {
-        const snap = this.combat.getSnapshot();
-        const res = this.combat.selectAction(snap.activeTurn, actionBtn.dataset.combatAction);
+        const actorSlot = snap.online?.isOnline ? snap.online.localRole : snap.activeTurn;
+        const res = ctrl.selectAction(actorSlot, actionBtn.dataset.combatAction);
         this.audio?.playSfx(res.ok ? 'uiClick' : 'uiError');
         return;
       }
 
       if (event.target.closest('#btn-combat-confirm')) {
-        const res = this.combat.confirmAction();
-        this.audio?.playSfx(res.ok ? 'uiStart' : 'uiError');
+        Promise.resolve(ctrl.confirmAction()).then((res) => {
+          this.audio?.playSfx(res?.ok ? 'uiStart' : 'uiError');
+        });
         return;
       }
 
       if (event.target.closest('#btn-combat-cancel')) {
-        const res = this.combat.cancelPendingAction();
+        const res = ctrl.cancelPendingAction();
         if (res.ok) this.audio?.playSfx('uiBack');
         return;
       }
 
       if (event.target.closest('#btn-combat-next-round')) {
-        const res = this.onNextRound();
-        if (res?.ok) this.audio?.playSfx('uiStart');
+        Promise.resolve(this.onNextRound()).then((res) => {
+          if (res?.ok) this.audio?.playSfx('uiStart');
+        });
         return;
       }
 
@@ -178,13 +186,20 @@ export class CombatUI {
       const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      const snap = this.combat.getSnapshot();
+      const ctrl = this.getActiveController();
+      const snap = ctrl?.getSnapshot?.();
+      if (!snap) return;
+
+      if (snap.online?.isOnline && (!snap.online.isMyTurn || snap.online.isSubmitting || !snap.online.localConnected)) {
+        return;
+      }
 
       if (snap.phase === COMBAT_PHASES.ACTIVE_TURN) {
+        const actorSlot = snap.online?.isOnline ? snap.online.localRole : snap.activeTurn;
         const matched = listCombatActions().find((a) => a.hotkey === event.key);
         if (matched) {
           event.preventDefault();
-          const res = this.combat.selectAction(snap.activeTurn, matched.id);
+          const res = ctrl.selectAction(actorSlot, matched.id);
           this.audio?.playSfx(res.ok ? 'uiClick' : 'uiError');
           return;
         }
@@ -192,14 +207,15 @@ export class CombatUI {
         if (event.key === 'Enter' && snap.pendingAction) {
           if (document.activeElement === this.elements.btnConfirm) return;
           event.preventDefault();
-          const res = this.combat.confirmAction();
-          this.audio?.playSfx(res.ok ? 'uiStart' : 'uiError');
+          Promise.resolve(ctrl.confirmAction()).then((res) => {
+            this.audio?.playSfx(res?.ok ? 'uiStart' : 'uiError');
+          });
           return;
         }
 
         if ((event.key === 'Backspace' || event.key.toLowerCase() === 'c') && snap.pendingAction) {
           event.preventDefault();
-          const res = this.combat.cancelPendingAction();
+          const res = ctrl.cancelPendingAction();
           if (res.ok) this.audio?.playSfx('uiBack');
         }
       }
@@ -208,10 +224,17 @@ export class CombatUI {
 
   setLanguage(lang) {
     this.lang = lang || 'en';
-    this.sync(this.combat.getSnapshot(), this.combat.lastEvent);
+    const ctrl = this.getActiveController();
+    const snap = ctrl?.getSnapshot?.() || this._lastSnap;
+    if (snap) {
+      this.sync(snap, snap.lastEvent || null);
+    }
   }
 
-  _getPlayerName(slot) {
+  _getPlayerName(slot, snap = this._lastSnap) {
+    if (snap?.online?.isOnline) {
+      return slot === 'player1' ? snap.online.p1Name : snap.online.p2Name;
+    }
     return t(this.lang, slot === 'player1' ? 'combat.p1Name' : 'combat.p2Name');
   }
 
@@ -227,15 +250,35 @@ export class CombatUI {
 
   _formatCombatMessage(snap, event) {
     const lang = this.lang;
-    if (!event) {
-      return t(lang, 'combat.msgStart', {
-        round: snap.roundNumber,
-        player: this._getPlayerName(snap.activeTurn),
+    if (event?.type === 'OPPONENT_FORFEIT') {
+      return t(lang, 'onlineMatch.forfeitWin', {
+        winner: this._getPlayerName(event.matchWinner || event.actor, snap),
       });
     }
 
-    const actorName = event.actor ? this._getPlayerName(event.actor) : '';
-    const targetName = event.target ? this._getPlayerName(event.target) : '';
+    if (snap.online?.isOnline && snap.phase === COMBAT_PHASES.ACTIVE_TURN) {
+      if (snap.online.isSubmitting) {
+        return t(lang, 'onlineMatch.submitting');
+      }
+      if (!event || event.type === 'MATCH_STARTED' || event.type === 'ROUND_STARTED' || event.type === 'REMATCH_STARTED') {
+        if (snap.online.isMyTurn) {
+          return t(lang, 'onlineMatch.yourTurn');
+        }
+        return t(lang, 'onlineMatch.waitOpponent', {
+          opponent: this._getPlayerName(snap.activeTurn, snap),
+        });
+      }
+    }
+
+    if (!event) {
+      return t(lang, 'combat.msgStart', {
+        round: snap.roundNumber,
+        player: this._getPlayerName(snap.activeTurn, snap),
+      });
+    }
+
+    const actorName = event.actor ? this._getPlayerName(event.actor, snap) : '';
+    const targetName = event.target ? this._getPlayerName(event.target, snap) : '';
 
     if (event.type === 'ACTION_REJECTED') {
       if (event.reason === 'NO_AMMO') return t(lang, 'combat.errNoAmmo');
@@ -355,13 +398,20 @@ export class CombatUI {
    * Synchronize Arena Top HUD & Combat Dock with the latest authoritative combat state.
    */
   sync(snap, event = null) {
+    if (!snap) return;
+    this._lastSnap = snap;
+    const ctrl = this.getActiveController();
     const lang = this.lang;
     const p1 = snap.players.player1;
     const p2 = snap.players.player2;
+    const online = snap.online?.isOnline ? snap.online : null;
     const isLocked = this.isInputLocked();
     const isRoundActive = snap.phase === COMBAT_PHASES.ACTIVE_TURN;
-    const canActNow = isRoundActive && !isLocked;
-    const activePlayer = snap.players[snap.activeTurn];
+    const canActNow = online
+      ? isRoundActive && !isLocked && online.isMyTurn && !online.isSubmitting && online.localConnected
+      : isRoundActive && !isLocked;
+    const viewedSlot = online ? online.localRole : snap.activeTurn;
+    const activePlayer = snap.players[viewedSlot];
 
     // 1. Top Arena HUD (Health, Ammo, Defend Guard, Active Turn Highlight, Round & BO3 Score)
     this._syncHudHearts(this.hud.p1Hearts, p1.health, p1.maxHealth);
@@ -412,6 +462,7 @@ export class CombatUI {
     }
 
     if (this.elements.btnRestartMini) {
+      this.elements.btnRestartMini.hidden = Boolean(online);
       this.elements.btnRestartMini.textContent = t(lang, 'combat.restartShort');
     }
 
@@ -452,13 +503,13 @@ export class CombatUI {
         }
       }
       if (imgEl) {
-        imgEl.classList.toggle('is-mirrored', snap.activeTurn === 'player2');
+        imgEl.classList.toggle('is-mirrored', viewedSlot === 'player2');
       }
 
-      const check = this.combat.validateAction(snap.activeTurn, def.id);
-      const isSelected = isRoundActive && snap.pendingAction === def.id;
+      const check = ctrl.validateAction(viewedSlot, def.id);
+      const isSelected = canActNow && snap.pendingAction === def.id;
 
-      // Disable buttons during transitions or after round/match ends
+      // Disable buttons during transitions, opponent's turn (online), or after round/match ends
       btn.disabled = !canActNow;
       btn.classList.toggle('is-pending', isSelected);
       btn.classList.toggle('is-unavailable', canActNow && !check.ok);
@@ -501,10 +552,14 @@ export class CombatUI {
         }
         if (this.elements.btnNextRound) {
           this.elements.btnNextRound.hidden = isMatch;
-          this.elements.btnNextRound.textContent = t(lang, 'combat.nextRoundBtn');
+          const guestBlocked = Boolean(online && !online.isHost);
+          this.elements.btnNextRound.disabled = guestBlocked;
+          this.elements.btnNextRound.textContent = guestBlocked
+            ? t(lang, 'onlineMatch.waitHostNextRound')
+            : t(lang, 'combat.nextRoundBtn');
         }
         if (this.elements.btnRestartMatch) {
-          this.elements.btnRestartMatch.hidden = !isMatch;
+          this.elements.btnRestartMatch.hidden = !isMatch || Boolean(online);
           this.elements.btnRestartMatch.textContent = t(lang, 'combat.restartMatchBtn');
         }
       }

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.8.1">
+  <link rel="stylesheet" href="./css/style.css?v=0.9.0">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -91,12 +91,12 @@
         </nav>
 
         <footer class="menu-footer">
-          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 8 • ONLINE ROOMS</span>
+          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 9 • ONLINE 1v1 MATCH</span>
           <span id="menu-conn-pill" class="conn-pill is-disconnected" role="status" aria-live="polite">
             <span class="conn-dot" aria-hidden="true"></span>
             <span id="menu-conn-label">DISCONNECTED</span>
           </span>
-          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.8.0</span>
+          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.9.0</span>
         </footer>
       </div>
     </main>
@@ -604,7 +604,7 @@
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelVersion">VERSION</dt>
-              <dd data-i18n="about.valVersion">0.8.0</dd>
+              <dd data-i18n="about.valVersion">0.9.0</dd>
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelGenre">GENRE</dt>
@@ -624,6 +624,21 @@
          ========================================================= -->
     <section id="screen-arena" class="screen screen-arena" aria-label="Game Arena Prototype" aria-hidden="true">
       <div class="arena-shell">
+        <!-- Phase 9: Online Match Connection & Reconnect Status Bar (Hidden in Local 1v1) -->
+        <div id="arena-online-bar" class="arena-online-bar" role="status" aria-live="polite" hidden>
+          <div class="arena-online-info">
+            <span id="arena-online-room" class="arena-online-tag">ONLINE 1v1</span>
+            <span id="arena-online-role" class="arena-online-role">YOU: P1</span>
+            <span id="arena-online-conn" class="arena-online-conn is-online">CONNECTED</span>
+          </div>
+          <div class="arena-online-right">
+            <span id="arena-opponent-status" class="arena-opponent-status is-online">OPPONENT ONLINE</span>
+            <button type="button" id="btn-claim-forfeit" class="arcade-btn arcade-btn-xs arcade-btn-primary" hidden>
+              CLAIM VICTORY
+            </button>
+          </div>
+        </div>
+
         <!-- Top Retro Arcade Player Info HUD -->
         <header class="arena-hud">
           <!-- Player 1 Info Slot (Left — Red Soldier) -->
@@ -822,9 +837,10 @@
         </div>
 
         <div class="result-actions">
+          <p id="result-rematch-status" class="result-rematch-status" role="status" aria-live="polite" hidden></p>
           <button type="button" id="btn-result-rematch" class="arcade-btn arcade-btn-primary">
             <span class="btn-arrow" aria-hidden="true">▶</span>
-            <span data-i18n="result.rematchBtn">REMATCH</span>
+            <span id="result-rematch-label" data-i18n="result.rematchBtn">REMATCH</span>
           </button>
           <button type="button" id="btn-result-menu" class="arcade-btn">
             <span data-i18n="result.menuBtn">RETURN TO MAIN MENU</span>
@@ -838,6 +854,6 @@
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.8.1"></script>
+  <script type="module" src="./js/main.js?v=0.9.0"></script>
 </body>
 </html>

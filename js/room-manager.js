@@ -407,8 +407,9 @@ export class RoomManager {
 
   /**
    * Host-only action to start the online match when BOTH players are connected and Ready.
+   * Optionally attaches an initialized `matchId` (Phase 9) atomically so both players enter the Arena together.
    */
-  async startMatch() {
+  async startMatch(matchId = null) {
     if (!this.currentRoomCode || !this.currentRoom) {
       return { ok: false, code: 'NOT_IN_ROOM', message: 'You are not in a room.' };
     }
@@ -437,11 +438,15 @@ export class RoomManager {
     try {
       const { ref, update } = ctx.sdk;
       const roomRef = ref(ctx.db, `${DB_PATHS.ROOMS}/${this.currentRoomCode}`);
-      await update(roomRef, {
+      const patch = {
         status: ROOM_STATUSES.STARTING,
         updatedAt: Date.now(),
-      });
-      return { ok: true, status: ROOM_STATUSES.STARTING };
+      };
+      if (typeof matchId === 'string' && matchId.length > 0) {
+        patch.matchId = matchId;
+      }
+      await update(roomRef, patch);
+      return { ok: true, status: ROOM_STATUSES.STARTING, matchId: patch.matchId || null };
     } catch (err) {
       const code = this._mapFirebaseError(err);
       return { ok: false, code, message: err?.message || 'Failed to start match.' };
@@ -539,6 +544,7 @@ export class RoomManager {
     return {
       inRoom: Boolean(this.currentRoomCode && room),
       roomCode: this.currentRoomCode,
+      matchId: room?.matchId || null,
       localRole: this.localRole,
       isHost,
       isBusy: this.isBusy,
@@ -655,7 +661,12 @@ export class RoomManager {
         if (room.status === ROOM_STATUSES.CLOSED && prevStatus !== ROOM_STATUSES.CLOSED) {
           this.onRoomNotice?.({ type: 'warning', code: 'ROOM_CLOSED', roomCode });
         } else if (room.status === ROOM_STATUSES.STARTING && prevStatus !== ROOM_STATUSES.STARTING) {
-          this.onRoomNotice?.({ type: 'success', code: 'MATCH_STARTING', roomCode });
+          this.onRoomNotice?.({
+            type: 'success',
+            code: 'MATCH_STARTING',
+            roomCode,
+            matchId: room.matchId || null,
+          });
         }
 
         this._emit();

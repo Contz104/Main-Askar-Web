@@ -31,8 +31,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'HOW TO PLAY',
     'menu.settings': 'SETTINGS',
     'menu.about': 'ABOUT',
-    'menu.phaseBadge': 'PHASE 8 • ONLINE ROOMS',
-    'menu.footerNote': 'STARLESS STUDIO • v0.8.0',
+    'menu.phaseBadge': 'PHASE 9 • ONLINE 1v1 MATCH',
+    'menu.footerNote': 'STARLESS STUDIO • v0.9.0',
 
     // Play Hub
     'online.title': 'PLAY',
@@ -136,7 +136,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.8.0',
+    'about.valVersion': '0.9.0',
     'about.valGenre': 'Casual / Competitive',
     'about.valPlatform': 'Web Browser',
 
@@ -279,8 +279,30 @@ export const TRANSLATIONS = Object.freeze({
     'lobby.noticeHostCanStart': 'Both players are READY! Host can press START MATCH now.',
     'lobby.noticeWaitHostStart': 'Both players are READY! Waiting for Host to start the match...',
     'lobby.noticeDisconnected': 'A player disconnected — waiting for reconnection before starting...',
-    'lobby.noticeStarting': 'MATCH STARTING! Both fighters locked in — Online Combat Sync arrives in Phase 9.',
+    'lobby.noticeStarting': 'MATCH STARTING! Entering the Online Arena...',
     'lobby.noticeClosed': 'ROOM CLOSED — The Host left this lobby.',
+
+    // Online 1v1 Match System (Phase 9)
+    'onlineMatch.roomTag': 'ONLINE 1v1 • {code}',
+    'onlineMatch.roleP1': 'YOU: P1 RED',
+    'onlineMatch.roleP2': 'YOU: P2 BLUE',
+    'onlineMatch.oppOnline': 'OPPONENT ONLINE',
+    'onlineMatch.oppReconnecting': 'OPPONENT RECONNECTING ({sec}s)...',
+    'onlineMatch.oppDisconnectedReady': 'OPPONENT DISCONNECTED',
+    'onlineMatch.youReconnecting': 'RECONNECTING...',
+    'onlineMatch.claimVictoryBtn': 'CLAIM VICTORY',
+    'onlineMatch.yourTurn': 'YOUR TURN! CHOOSE AN ACTION!',
+    'onlineMatch.waitOpponent': 'WAITING FOR {opponent} TO CHOOSE...',
+    'onlineMatch.submitting': 'SUBMITTING ACTION...',
+    'onlineMatch.waitHostNextRound': 'WAITING FOR HOST TO START NEXT ROUND...',
+    'onlineMatch.forfeitWin': 'OPPONENT DISCONNECTED — {winner} WINS BY FORFEIT!',
+    'onlineMatch.subtitle': 'ONLINE 1v1 CHAMPION • BEST OF {bo}',
+    'onlineMatch.subtitleForfeit': 'ONLINE 1v1 VICTORY • OPPONENT DISCONNECTED',
+    'onlineMatch.rematchHint': 'Press REMATCH to request a rematch (both players must agree).',
+    'onlineMatch.rematchWaiting': 'REMATCH REQUESTED (1/2) — Waiting for opponent to accept...',
+    'onlineMatch.rematchIncoming': 'OPPONENT WANTS A REMATCH! Press REMATCH to accept!',
+    'onlineMatch.rematchAcceptBtn': 'ACCEPT REMATCH',
+    'onlineMatch.rematchWaitingBtn': 'WAITING FOR OPPONENT...',
   }),
 
   ms: Object.freeze({
@@ -308,8 +330,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'CARA BERMAIN',
     'menu.settings': 'TETAPAN',
     'menu.about': 'TENTANG',
-    'menu.phaseBadge': 'FASA 8 • BILIK DALAM TALIAN',
-    'menu.footerNote': 'STARLESS STUDIO • v0.8.0',
+    'menu.phaseBadge': 'FASA 9 • PERLAWANAN 1v1 ONLINE',
+    'menu.footerNote': 'STARLESS STUDIO • v0.9.0',
 
     // Play Hub
     'online.title': 'MAIN',
@@ -413,7 +435,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.8.0',
+    'about.valVersion': '0.9.0',
     'about.valGenre': 'Kasual / Kompetitif',
     'about.valPlatform': 'Pelayar Web',
 
@@ -556,8 +578,30 @@ export const TRANSLATIONS = Object.freeze({
     'lobby.noticeHostCanStart': 'Kedua-dua pemain dah SEDIA! Hos boleh tekan MULA PERLAWANAN sekarang.',
     'lobby.noticeWaitHostStart': 'Kedua-dua pemain dah SEDIA! Menunggu Hos memulakan perlawanan...',
     'lobby.noticeDisconnected': 'Salah seorang pemain terputus — menunggu sambungan semula...',
-    'lobby.noticeStarting': 'PERLAWANAN BERMULA! Kedua-dua pejuang dikunci — Penyelarasan Combat Online tiba pada Fasa 9.',
+    'lobby.noticeStarting': 'PERLAWANAN BERMULA! Memasuki Arena Online...',
     'lobby.noticeClosed': 'BILIK DITUTUP — Hos telah meninggalkan lobi.',
+
+    // Sistem Perlawanan 1v1 Online (Fasa 9)
+    'onlineMatch.roomTag': 'ONLINE 1v1 • {code}',
+    'onlineMatch.roleP1': 'ANDA: P1 MERAH',
+    'onlineMatch.roleP2': 'ANDA: P2 BIRU',
+    'onlineMatch.oppOnline': 'LAWAN DALAM TALIAN',
+    'onlineMatch.oppReconnecting': 'LAWAN MENYAMBUNG SEMULA ({sec}s)...',
+    'onlineMatch.oppDisconnectedReady': 'LAWAN TERPUTUS',
+    'onlineMatch.youReconnecting': 'MENYAMBUNG SEMULA...',
+    'onlineMatch.claimVictoryBtn': 'TUNTUT KEMENANGAN',
+    'onlineMatch.yourTurn': 'GILIRAN ANDA! PILIH AKSI!',
+    'onlineMatch.waitOpponent': 'MENUNGGU {opponent} MEMILIH...',
+    'onlineMatch.submitting': 'MENGHANTAR AKSI...',
+    'onlineMatch.waitHostNextRound': 'MENUNGGU HOS MULAKAN PUSINGAN SETERUSNYA...',
+    'onlineMatch.forfeitWin': 'LAWAN TERPUTUS — {winner} MENANG SECARA WALKOVER!',
+    'onlineMatch.subtitle': 'JUARA ONLINE 1v1 • TERBAIK DARI {bo}',
+    'onlineMatch.subtitleForfeit': 'KEMENANGAN ONLINE 1v1 • LAWAN TERPUTUS',
+    'onlineMatch.rematchHint': 'Tekan LAWAN SEMULA untuk minta perlawanan semula (kedua-dua mesti setuju).',
+    'onlineMatch.rematchWaiting': 'PERMINTAAN DIHANTAR (1/2) — Menunggu persetujuan lawan...',
+    'onlineMatch.rematchIncoming': 'LAWAN INGIN BERLAWAN SEMULA! Tekan untuk terima!',
+    'onlineMatch.rematchAcceptBtn': 'TERIMA LAWAN SEMULA',
+    'onlineMatch.rematchWaitingBtn': 'MENUNGGU LAWAN...',
   }),
 });
 

@@ -5,9 +5,9 @@
  * Join Room form validation, fullscreen control, and Phase 1 Arena HUD sync.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.8.1';
+import { GAME_CONFIG } from './config.js?v=0.9.0';
 import { NavigationManager } from './navigation.js';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.8.1';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.0';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';
 
@@ -38,6 +38,7 @@ export class UIController {
     onToggleReady,
     onStartOnlineMatch,
     onLeaveRoom,
+    onClaimForfeit,
   }) {
     this.audio = audioManager;
     this.onStartLocalMatch = onStartLocalMatch;
@@ -56,6 +57,7 @@ export class UIController {
     this.onToggleReady = onToggleReady;
     this.onStartOnlineMatch = onStartOnlineMatch;
     this.onLeaveRoom = onLeaveRoom;
+    this.onClaimForfeit = onClaimForfeit;
 
     this.settings = this._loadSettings();
     this.showArenaGuides = false;
@@ -172,8 +174,18 @@ export class UIController {
       resultFinalScore: document.getElementById('result-final-score'),
       resultDuration: document.getElementById('result-duration'),
       resultTurns: document.getElementById('result-turns'),
+      resultRematchStatus: document.getElementById('result-rematch-status'),
+      resultRematchLabel: document.getElementById('result-rematch-label'),
       btnResultRematch: document.getElementById('btn-result-rematch'),
       btnResultMenu: document.getElementById('btn-result-menu'),
+
+      // Phase 9 Online Arena Bar
+      arenaOnlineBar: document.getElementById('arena-online-bar'),
+      arenaOnlineRoom: document.getElementById('arena-online-room'),
+      arenaOnlineRole: document.getElementById('arena-online-role'),
+      arenaOnlineConn: document.getElementById('arena-online-conn'),
+      arenaOpponentStatus: document.getElementById('arena-opponent-status'),
+      btnClaimForfeit: document.getElementById('btn-claim-forfeit'),
 
       // Phase 7 Firebase Connection Status UI
       menuConnPill: document.getElementById('menu-conn-pill'),
@@ -402,6 +414,12 @@ export class UIController {
     this.elements.btnLobbyLeaveTop?.addEventListener('click', handleLeaveLobby);
     this.elements.btnLobbyLeave?.addEventListener('click', handleLeaveLobby);
 
+    // Phase 9 Claim Disconnect Victory button
+    this.elements.btnClaimForfeit?.addEventListener('click', async () => {
+      const res = await this.onClaimForfeit?.();
+      this.audio.playSfx(res?.ok ? 'uiStart' : 'uiError');
+    });
+
     // Single delegated pointer press feedback for mouse & touchscreen
     let activePressed = null;
     const clearPressed = () => {
@@ -504,7 +522,7 @@ export class UIController {
       this.onEnterArena?.();
     }
 
-    if (prevScreen === 'lobby' && nextScreen !== 'lobby') {
+    if (prevScreen === 'lobby' && nextScreen !== 'lobby' && nextScreen !== 'arena') {
       this.onLeaveRoom?.();
     }
 
@@ -980,8 +998,61 @@ export class UIController {
     this._lastFlowSnap = flowSnap;
     const lang = this.settings.language;
     const combat = flowSnap.combat;
-    const p1Name = t(lang, 'combat.p1Name');
-    const p2Name = t(lang, 'combat.p2Name');
+    const online = flowSnap.online?.isOnline ? flowSnap.online : null;
+    const p1Name = online ? online.p1Name : t(lang, 'combat.p1Name');
+    const p2Name = online ? online.p2Name : t(lang, 'combat.p2Name');
+
+    // Sync Arena HUD names for Online vs Local
+    if (online) {
+      if (this.elements.hudP1Name) this.elements.hudP1Name.textContent = p1Name;
+      if (this.elements.hudP2Name) this.elements.hudP2Name.textContent = p2Name;
+    }
+
+    // 0. Phase 9 Online Arena Connection & Opponent Reconnect Status Bar
+    if (this.elements.arenaOnlineBar) {
+      this.elements.arenaOnlineBar.hidden = !online;
+      if (online) {
+        const hasWarning = !online.localConnected || !online.opponentConnected;
+        this.elements.arenaOnlineBar.classList.toggle('is-warning', hasWarning);
+
+        if (this.elements.arenaOnlineRoom) {
+          this.elements.arenaOnlineRoom.textContent = t(lang, 'onlineMatch.roomTag', {
+            code: online.roomCode || '------',
+          });
+        }
+        if (this.elements.arenaOnlineRole) {
+          this.elements.arenaOnlineRole.textContent = t(
+            lang,
+            online.localRole === 'player1' ? 'onlineMatch.roleP1' : 'onlineMatch.roleP2'
+          );
+        }
+        if (this.elements.arenaOnlineConn) {
+          this.elements.arenaOnlineConn.textContent = t(
+            lang,
+            online.localConnected ? 'firebase.statusConnected' : 'onlineMatch.youReconnecting'
+          );
+          this.elements.arenaOnlineConn.classList.toggle('is-offline', !online.localConnected);
+        }
+        if (this.elements.arenaOpponentStatus) {
+          if (online.opponentConnected) {
+            this.elements.arenaOpponentStatus.textContent = t(lang, 'onlineMatch.oppOnline');
+            this.elements.arenaOpponentStatus.classList.remove('is-offline');
+          } else if (online.graceRemainingSec > 0) {
+            this.elements.arenaOpponentStatus.textContent = t(lang, 'onlineMatch.oppReconnecting', {
+              sec: online.graceRemainingSec,
+            });
+            this.elements.arenaOpponentStatus.classList.add('is-offline');
+          } else {
+            this.elements.arenaOpponentStatus.textContent = t(lang, 'onlineMatch.oppDisconnectedReady');
+            this.elements.arenaOpponentStatus.classList.add('is-offline');
+          }
+        }
+        if (this.elements.btnClaimForfeit) {
+          this.elements.btnClaimForfeit.hidden = !online.canClaimForfeit;
+          this.elements.btnClaimForfeit.textContent = t(lang, 'onlineMatch.claimVictoryBtn');
+        }
+      }
+    }
 
     // 1. Match Intro Overlay
     if (this.elements.introOverlay) {
@@ -1044,12 +1115,16 @@ export class UIController {
           });
         }
         if (this.elements.btnOverlayNextRound) {
-          this.elements.btnOverlayNextRound.textContent = t(lang, 'combat.nextRoundBtn');
+          const guestWait = Boolean(online && !online.isHost);
+          this.elements.btnOverlayNextRound.disabled = guestWait;
+          this.elements.btnOverlayNextRound.textContent = guestWait
+            ? t(lang, 'onlineMatch.waitHostNextRound')
+            : t(lang, 'combat.nextRoundBtn');
         }
       }
     }
 
-    // 4. Match Result Screen stats
+    // 4. Match Result Screen stats & Online Mutual Rematch Status
     if (combat.matchWinner) {
       const winnerName = combat.matchWinner === 'player1' ? p1Name : p2Name;
       const totalSec = Math.max(1, Math.round(flowSnap.durationMs / 1000));
@@ -1062,9 +1137,11 @@ export class UIController {
         });
       }
       if (this.elements.resultSubtitle) {
-        this.elements.resultSubtitle.textContent = t(lang, 'result.subtitle', {
-          bo: combat.bestOfRounds,
-        });
+        this.elements.resultSubtitle.textContent = online
+          ? online.abandoned
+            ? t(lang, 'onlineMatch.subtitleForfeit')
+            : t(lang, 'onlineMatch.subtitle', { bo: combat.bestOfRounds })
+          : t(lang, 'result.subtitle', { bo: combat.bestOfRounds });
       }
       if (this.elements.resultWinnerName) {
         this.elements.resultWinnerName.textContent = winnerName;
@@ -1077,6 +1154,36 @@ export class UIController {
       }
       if (this.elements.resultTurns) {
         this.elements.resultTurns.textContent = String(flowSnap.totalTurnsPlayed);
+      }
+
+      if (this.elements.resultRematchStatus) {
+        this.elements.resultRematchStatus.hidden = !online;
+        if (online) {
+          let rText = t(lang, 'onlineMatch.rematchHint');
+          let isReady = false;
+          if (online.localRequestedRematch && !online.opponentRequestedRematch) {
+            rText = t(lang, 'onlineMatch.rematchWaiting');
+          } else if (!online.localRequestedRematch && online.opponentRequestedRematch) {
+            rText = t(lang, 'onlineMatch.rematchIncoming');
+            isReady = true;
+          }
+          this.elements.resultRematchStatus.textContent = rText;
+          this.elements.resultRematchStatus.classList.toggle('is-ready', isReady);
+        }
+      }
+
+      if (this.elements.btnResultRematch && this.elements.resultRematchLabel) {
+        if (online) {
+          this.elements.btnResultRematch.disabled = Boolean(online.localRequestedRematch);
+          this.elements.resultRematchLabel.textContent = online.localRequestedRematch
+            ? t(lang, 'onlineMatch.rematchWaitingBtn')
+            : online.opponentRequestedRematch
+              ? t(lang, 'onlineMatch.rematchAcceptBtn')
+              : t(lang, 'result.rematchBtn');
+        } else {
+          this.elements.btnResultRematch.disabled = false;
+          this.elements.resultRematchLabel.textContent = t(lang, 'result.rematchBtn');
+        }
       }
     }
   }
