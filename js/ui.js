@@ -5,9 +5,9 @@
  * Join Room form validation, fullscreen control, and Phase 1 Arena HUD sync.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.9.0';
+import { GAME_CONFIG } from './config.js?v=0.9.5';
 import { NavigationManager } from './navigation.js';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.0';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.5';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';
 
@@ -38,7 +38,12 @@ export class UIController {
     onToggleReady,
     onStartOnlineMatch,
     onLeaveRoom,
-    onClaimForfeit,
+    onRequestEndMatch,
+    onReconnectSavedMatch,
+    onDismissReconnect,
+    onRejoinMatchById,
+    onTurnAlertLangChange,
+    onTestTurnAlert,
   }) {
     this.audio = audioManager;
     this.onStartLocalMatch = onStartLocalMatch;
@@ -57,13 +62,21 @@ export class UIController {
     this.onToggleReady = onToggleReady;
     this.onStartOnlineMatch = onStartOnlineMatch;
     this.onLeaveRoom = onLeaveRoom;
-    this.onClaimForfeit = onClaimForfeit;
+    this.onRequestEndMatch = onRequestEndMatch;
+    this.onReconnectSavedMatch = onReconnectSavedMatch;
+    this.onDismissReconnect = onDismissReconnect;
+    this.onRejoinMatchById = onRejoinMatchById;
+    this.onTurnAlertLangChange = onTurnAlertLangChange;
+    this.onTestTurnAlert = onTestTurnAlert;
 
     this.settings = this._loadSettings();
     this.showArenaGuides = false;
     this.inspectedCharacter = null;
     this.animTarget = 'both';
     this.activeDockTab = 'combat';
+    this.selectedCreateMode = 'BEST_OF_3';
+    this.selectedLocalMode = 'BEST_OF_3';
+    this._reconnectSessionInfo = null;
     this._lastPlayers = { p1: null, p2: null };
     this._lastFlowSnap = null;
     this._lastFirebaseSnap = null;
@@ -94,12 +107,20 @@ export class UIController {
       globalMuteIcon: document.getElementById('global-mute-icon'),
       globalMuteLabel: document.getElementById('global-mute-label'),
 
-      // Create & Join Room (Phase 8)
+      // Create & Join Room (Phase 8 & 9.5)
       createRoomForm: document.getElementById('create-room-form'),
       createPlayerName: document.getElementById('create-player-name'),
+      createModeCards: document.querySelectorAll('.mode-select-card[data-game-mode]'),
+      localModeBtns: document.querySelectorAll('.local-mode-btn[data-local-mode]'),
       btnCreateRoomSubmit: document.getElementById('btn-create-room-submit'),
       createRoomBtnLabel: document.getElementById('create-room-btn-label'),
       createRoomFeedback: document.getElementById('create-room-feedback'),
+
+      // Reconnect Match Banner (Phase 9.5)
+      reconnectBanner: document.getElementById('reconnect-match-banner'),
+      reconnectDetail: document.getElementById('reconnect-match-detail'),
+      btnReconnectMatch: document.getElementById('btn-reconnect-match'),
+      btnDismissReconnect: document.getElementById('btn-dismiss-reconnect'),
 
       joinForm: document.getElementById('join-room-form'),
       joinPlayerName: document.getElementById('join-player-name'),
@@ -108,7 +129,7 @@ export class UIController {
       joinRoomBtnLabel: document.getElementById('join-room-btn-label'),
       joinFeedback: document.getElementById('join-room-feedback'),
 
-      // Waiting Lobby (Phase 8)
+      // Waiting Lobby (Phase 8 & 9.5)
       btnLobbyLeaveTop: document.getElementById('btn-lobby-leave-top'),
       btnLobbyLeave: document.getElementById('btn-lobby-leave'),
       btnLobbyCopyCode: document.getElementById('btn-lobby-copy-code'),
@@ -117,6 +138,7 @@ export class UIController {
       btnLobbyStart: document.getElementById('btn-lobby-start'),
       lobbyRoomStatus: document.getElementById('lobby-room-status'),
       lobbyRoomCode: document.getElementById('lobby-room-code'),
+      lobbyModeBadge: document.getElementById('lobby-mode-badge'),
       lobbyConnPill: document.getElementById('lobby-conn-pill'),
       lobbyConnLabel: document.getElementById('lobby-conn-label'),
       lobbyP1Card: document.getElementById('lobby-p1-card'),
@@ -135,6 +157,8 @@ export class UIController {
       settingSfx: document.getElementById('setting-sfx'),
       settingSfxValue: document.getElementById('setting-sfx-value'),
       langButtons: document.querySelectorAll('.lang-btn[data-lang]'),
+      alertLangButtons: document.querySelectorAll('.alert-lang-btn[data-alert-lang]'),
+      btnTestTurnAlert: document.getElementById('btn-test-turn-alert'),
       btnFullscreen: document.getElementById('btn-fullscreen-toggle'),
       btnResetSettings: document.getElementById('btn-reset-settings'),
       settingsFeedback: document.getElementById('settings-feedback'),
@@ -179,13 +203,15 @@ export class UIController {
       btnResultRematch: document.getElementById('btn-result-rematch'),
       btnResultMenu: document.getElementById('btn-result-menu'),
 
-      // Phase 9 Online Arena Bar
+      // Phase 9.5 Online Arena Bar (Room, Mode, 20s Turn Timer, Mutual End Match)
       arenaOnlineBar: document.getElementById('arena-online-bar'),
       arenaOnlineRoom: document.getElementById('arena-online-room'),
+      arenaOnlineMode: document.getElementById('arena-online-mode'),
       arenaOnlineRole: document.getElementById('arena-online-role'),
       arenaOnlineConn: document.getElementById('arena-online-conn'),
+      arenaTurnTimer: document.getElementById('arena-turn-timer'),
       arenaOpponentStatus: document.getElementById('arena-opponent-status'),
-      btnClaimForfeit: document.getElementById('btn-claim-forfeit'),
+      btnEndMatch: document.getElementById('btn-end-match'),
 
       // Phase 7 Firebase Connection Status UI
       menuConnPill: document.getElementById('menu-conn-pill'),
@@ -218,11 +244,15 @@ export class UIController {
       const lang = SUPPORTED_LANGUAGES.includes(parsed.language)
         ? parsed.language
         : defaults.language;
+      const alertLang = SUPPORTED_LANGUAGES.includes(parsed.turnAlertLang)
+        ? parsed.turnAlertLang
+        : lang;
 
       return {
         bgmVolume: Number.isFinite(bgm) ? Math.max(0, Math.min(100, Math.round(bgm))) : defaults.bgmVolume,
         sfxVolume: Number.isFinite(sfx) ? Math.max(0, Math.min(100, Math.round(sfx))) : defaults.sfxVolume,
         language: lang,
+        turnAlertLang: alertLang,
         muted: Boolean(parsed.muted),
       };
     } catch {
@@ -258,13 +288,22 @@ export class UIController {
       this.elements.settingSfxValue.textContent = `${this.settings.sfxVolume}%`;
     }
 
-    // 2. Sync language buttons & translate entire DOM
+    // 2. Sync language & turn voice alert buttons, translate entire DOM
     this.elements.langButtons.forEach((btn) => {
       const isSelected = btn.dataset.lang === this.settings.language;
       btn.classList.toggle('is-selected', isSelected);
       btn.setAttribute('aria-pressed', String(isSelected));
     });
+    this.elements.alertLangButtons?.forEach((btn) => {
+      const isSelected = btn.dataset.alertLang === this.settings.turnAlertLang;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
     applyTranslations(this.settings.language);
+    this.onTurnAlertLangChange?.(this.settings.turnAlertLang);
+    if (this._reconnectSessionInfo) {
+      this.showReconnectBanner(this._reconnectSessionInfo);
+    }
 
     // 3. Sync dynamic localized controls (Fullscreen, Arena Guides, Arena HUD, Gesture UI)
     this._syncFullscreenButton();
@@ -304,6 +343,43 @@ export class UIController {
         return;
       }
 
+      const alertLangBtn = event.target.closest('.alert-lang-btn[data-alert-lang]');
+      if (alertLangBtn && !alertLangBtn.disabled) {
+        const nextAlertLang = alertLangBtn.dataset.alertLang;
+        if (SUPPORTED_LANGUAGES.includes(nextAlertLang)) {
+          this.settings.turnAlertLang = nextAlertLang;
+          this._saveSettings();
+          this._applySettings();
+          this.audio.playSfx('uiClick');
+          this._flashSettingsMessage(t(this.settings.language, 'settings.saved'));
+        }
+        return;
+      }
+
+      const modeCard = event.target.closest('.mode-select-card[data-game-mode]');
+      if (modeCard) {
+        this.selectedCreateMode = modeCard.dataset.gameMode === 'REAL_LIFE' ? 'REAL_LIFE' : 'BEST_OF_3';
+        this.elements.createModeCards?.forEach((card) => {
+          const active = card.dataset.gameMode === this.selectedCreateMode;
+          card.classList.toggle('is-selected', active);
+          card.setAttribute('aria-checked', String(active));
+        });
+        this.audio.playSfx('uiClick');
+        return;
+      }
+
+      const localModeBtn = event.target.closest('.local-mode-btn[data-local-mode]');
+      if (localModeBtn) {
+        this.selectedLocalMode = localModeBtn.dataset.localMode === 'REAL_LIFE' ? 'REAL_LIFE' : 'BEST_OF_3';
+        this.elements.localModeBtns?.forEach((btn) => {
+          const active = btn.dataset.localMode === this.selectedLocalMode;
+          btn.classList.toggle('is-selected', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        this.audio.playSfx('uiClick');
+        return;
+      }
+
       const dockTabBtn = event.target.closest('button[data-dock-tab]');
       if (dockTabBtn && !dockTabBtn.disabled) {
         this._setDockTab(dockTabBtn.dataset.dockTab);
@@ -340,7 +416,7 @@ export class UIController {
       } else if (action === 'open-arena') {
         this.audio.playSfx('uiStart');
         if (typeof this.onStartLocalMatch === 'function') {
-          this.onStartLocalMatch();
+          this.onStartLocalMatch(this.selectedLocalMode);
         } else {
           this.navigation.goTo('arena');
         }
@@ -414,10 +490,29 @@ export class UIController {
     this.elements.btnLobbyLeaveTop?.addEventListener('click', handleLeaveLobby);
     this.elements.btnLobbyLeave?.addEventListener('click', handleLeaveLobby);
 
-    // Phase 9 Claim Disconnect Victory button
-    this.elements.btnClaimForfeit?.addEventListener('click', async () => {
-      const res = await this.onClaimForfeit?.();
-      this.audio.playSfx(res?.ok ? 'uiStart' : 'uiError');
+    // Phase 9.5 Mutual End Match button, Reconnect Banner & Turn Voice Test
+    this.elements.btnEndMatch?.addEventListener('click', async () => {
+      const res = await this.onRequestEndMatch?.();
+      this.audio.playSfx(res?.ok ? 'uiClick' : 'uiError');
+    });
+
+    this.elements.btnReconnectMatch?.addEventListener('click', async () => {
+      this.audio.playSfx('uiStart');
+      const res = await this.onReconnectSavedMatch?.();
+      if (!res?.ok) {
+        this.audio.playSfx('uiError');
+        this.hideReconnectBanner();
+      }
+    });
+
+    this.elements.btnDismissReconnect?.addEventListener('click', () => {
+      this.audio.playSfx('uiBack');
+      this.hideReconnectBanner();
+      this.onDismissReconnect?.();
+    });
+
+    this.elements.btnTestTurnAlert?.addEventListener('click', () => {
+      this.onTestTurnAlert?.();
     });
 
     // Single delegated pointer press feedback for mouse & touchscreen
@@ -571,7 +666,10 @@ export class UIController {
     }
 
     try {
-      const res = await this.onCreateRoom?.({ displayName });
+      const res = await this.onCreateRoom?.({
+        displayName,
+        gameMode: this.selectedCreateMode,
+      });
       if (res?.ok) {
         this.audio.playSfx('uiStart');
         this.navigation.goTo('lobby');
@@ -626,7 +724,16 @@ export class UIController {
 
     try {
       const res = await this.onJoinRoom?.(code, { displayName });
-      if (res?.ok) {
+      if (res?.ok && res.rejoinMatch && res.matchId) {
+        this.audio.playSfx('uiStart');
+        const rejoinRes = await this.onRejoinMatchById?.(res.matchId);
+        if (!rejoinRes?.ok) {
+          input.classList.add('is-invalid');
+          feedback.className = 'form-feedback is-error';
+          feedback.textContent = this._translateRoomError(rejoinRes?.code || 'ROOM_STARTING', code);
+          this.audio.playSfx('uiError');
+        }
+      } else if (res?.ok) {
         this.audio.playSfx('uiStart');
         this.navigation.goTo('lobby');
       } else {
@@ -659,8 +766,37 @@ export class UIController {
     }, 1500);
   }
 
+  showReconnectBanner(sessionInfo) {
+    if (!sessionInfo?.available) {
+      this.hideReconnectBanner();
+      return;
+    }
+    this._reconnectSessionInfo = sessionInfo;
+    const lang = this.settings.language;
+    const modeLabel = t(
+      lang,
+      sessionInfo.gameMode === 'REAL_LIFE' ? 'mode.realLifeShort' : 'mode.bo3Short'
+    );
+    if (this.elements.reconnectDetail) {
+      this.elements.reconnectDetail.textContent = t(lang, 'reconnect.detail', {
+        code: sessionInfo.roomCode,
+        mode: modeLabel,
+      });
+    }
+    if (this.elements.reconnectBanner) {
+      this.elements.reconnectBanner.hidden = false;
+    }
+  }
+
+  hideReconnectBanner() {
+    this._reconnectSessionInfo = null;
+    if (this.elements.reconnectBanner) {
+      this.elements.reconnectBanner.hidden = true;
+    }
+  }
+
   /**
-   * Synchronize Phase 8 Online Waiting Lobby UI with live Firebase room snapshot.
+   * Synchronize Phase 8 & 9.5 Online Waiting Lobby UI with live Firebase room snapshot.
    */
   syncLobbyUI(lobby) {
     if (!lobby) return;
@@ -669,6 +805,14 @@ export class UIController {
 
     if (this.elements.lobbyRoomCode) {
       this.elements.lobbyRoomCode.textContent = lobby.roomCode || '------';
+    }
+
+    if (this.elements.lobbyModeBadge) {
+      const isRealLife = lobby.gameMode === 'REAL_LIFE';
+      const title = t(lang, isRealLife ? 'mode.realLifeTitle' : 'mode.bo3Title');
+      const spec = t(lang, isRealLife ? 'mode.realLifeBadge' : 'mode.bo3Badge');
+      this.elements.lobbyModeBadge.textContent = `${title} • ${spec}`;
+      this.elements.lobbyModeBadge.classList.toggle('is-real-life', isRealLife);
     }
 
     // Room status badge (WAITING / READY / STARTING / CLOSED)
@@ -1008,7 +1152,7 @@ export class UIController {
       if (this.elements.hudP2Name) this.elements.hudP2Name.textContent = p2Name;
     }
 
-    // 0. Phase 9 Online Arena Connection & Opponent Reconnect Status Bar
+    // 0. Phase 9.5 Online Arena Connection, Mode, 20s Turn Timer & Mutual End Match Bar
     if (this.elements.arenaOnlineBar) {
       this.elements.arenaOnlineBar.hidden = !online;
       if (online) {
@@ -1019,6 +1163,12 @@ export class UIController {
           this.elements.arenaOnlineRoom.textContent = t(lang, 'onlineMatch.roomTag', {
             code: online.roomCode || '------',
           });
+        }
+        if (this.elements.arenaOnlineMode) {
+          this.elements.arenaOnlineMode.textContent = t(
+            lang,
+            online.gameMode === 'REAL_LIFE' ? 'mode.realLifeShort' : 'mode.bo3Short'
+          );
         }
         if (this.elements.arenaOnlineRole) {
           this.elements.arenaOnlineRole.textContent = t(
@@ -1033,13 +1183,32 @@ export class UIController {
           );
           this.elements.arenaOnlineConn.classList.toggle('is-offline', !online.localConnected);
         }
+        if (this.elements.arenaTurnTimer) {
+          const timerEl = this.elements.arenaTurnTimer;
+          const isMatchRunning = online.status === 'ACTIVE';
+          timerEl.hidden = !isMatchRunning;
+          if (isMatchRunning) {
+            timerEl.classList.remove('is-warn', 'is-danger', 'is-paused');
+            if (online.isTimerPaused) {
+              timerEl.textContent = t(lang, 'onlineMatch.timerPaused');
+              timerEl.classList.add('is-paused');
+            } else if (online.isTimerExpired) {
+              timerEl.textContent = t(lang, 'onlineMatch.timerExpired');
+              timerEl.classList.add('is-danger');
+            } else {
+              timerEl.textContent = `⏱ ${online.turnRemainingSec}s`;
+              if (online.turnRemainingSec <= 5) timerEl.classList.add('is-danger');
+              else if (online.turnRemainingSec <= 10) timerEl.classList.add('is-warn');
+            }
+          }
+        }
         if (this.elements.arenaOpponentStatus) {
           if (online.opponentConnected) {
             this.elements.arenaOpponentStatus.textContent = t(lang, 'onlineMatch.oppOnline');
             this.elements.arenaOpponentStatus.classList.remove('is-offline');
-          } else if (online.graceRemainingSec > 0) {
+          } else if (online.reconnectTimeoutRemainingSec > 0) {
             this.elements.arenaOpponentStatus.textContent = t(lang, 'onlineMatch.oppReconnecting', {
-              sec: online.graceRemainingSec,
+              sec: online.reconnectTimeoutRemainingSec,
             });
             this.elements.arenaOpponentStatus.classList.add('is-offline');
           } else {
@@ -1047,9 +1216,18 @@ export class UIController {
             this.elements.arenaOpponentStatus.classList.add('is-offline');
           }
         }
-        if (this.elements.btnClaimForfeit) {
-          this.elements.btnClaimForfeit.hidden = !online.canClaimForfeit;
-          this.elements.btnClaimForfeit.textContent = t(lang, 'onlineMatch.claimVictoryBtn');
+        if (this.elements.btnEndMatch) {
+          const endBtn = this.elements.btnEndMatch;
+          const canEnd = online.status === 'ACTIVE' || online.status === 'ROUND_OVER';
+          endBtn.hidden = !canEnd;
+          if (canEnd) {
+            endBtn.disabled = Boolean(online.localRequestedEnd);
+            endBtn.textContent = online.localRequestedEnd
+              ? t(lang, 'onlineMatch.endMatchRequested')
+              : online.opponentRequestedEnd
+                ? t(lang, 'onlineMatch.endMatchAccept')
+                : t(lang, 'onlineMatch.endMatchBtn');
+          }
         }
       }
     }
@@ -1124,23 +1302,38 @@ export class UIController {
       }
     }
 
-    // 4. Match Result Screen stats & Online Mutual Rematch Status
-    if (combat.matchWinner) {
-      const winnerName = combat.matchWinner === 'player1' ? p1Name : p2Name;
+    // 4. Match Result Screen stats & Online Mutual Rematch Status (supports no-winner Abandoned/Closed!)
+    const isNoWinnerEnd = Boolean(online && (online.abandoned || online.closedMutual));
+    if (combat.matchWinner || isNoWinnerEnd) {
+      const winnerName = combat.matchWinner
+        ? combat.matchWinner === 'player1'
+          ? p1Name
+          : p2Name
+        : t(lang, 'onlineMatch.noWinner');
       const totalSec = Math.max(1, Math.round(flowSnap.durationMs / 1000));
       const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
       const secs = String(totalSec % 60).padStart(2, '0');
 
       if (this.elements.resultHeading) {
-        this.elements.resultHeading.textContent = t(lang, 'combat.matchWinnerTitle', {
-          winner: winnerName,
-        });
+        if (online?.abandoned) {
+          this.elements.resultHeading.textContent = t(lang, 'onlineMatch.abandonedTitle');
+        } else if (online?.closedMutual) {
+          this.elements.resultHeading.textContent = t(lang, 'onlineMatch.closedMutualTitle');
+        } else {
+          this.elements.resultHeading.textContent = t(lang, 'combat.matchWinnerTitle', {
+            winner: winnerName,
+          });
+        }
       }
       if (this.elements.resultSubtitle) {
         this.elements.resultSubtitle.textContent = online
           ? online.abandoned
-            ? t(lang, 'onlineMatch.subtitleForfeit')
-            : t(lang, 'onlineMatch.subtitle', { bo: combat.bestOfRounds })
+            ? t(lang, 'onlineMatch.abandonedSub')
+            : online.closedMutual
+              ? t(lang, 'onlineMatch.closedMutualSub')
+              : online.gameMode === 'REAL_LIFE'
+                ? t(lang, 'onlineMatch.realLifeSub')
+                : t(lang, 'onlineMatch.subtitle', { bo: combat.bestOfRounds })
           : t(lang, 'result.subtitle', { bo: combat.bestOfRounds });
       }
       if (this.elements.resultWinnerName) {

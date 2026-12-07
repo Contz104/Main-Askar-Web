@@ -2545,3 +2545,168 @@ body.scanlines-on .crt-overlay {
   border-color: #5cd685;
   color: #8ee6a8;
 }
+
+/* ==========================================================================
+   PHASE 9.5: RECONNECT BANNER, GAME MODE CARDS & 20S TURN TIMER
+   ========================================================================== */
+.reconnect-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(66, 48, 12, 0.94), rgba(24, 18, 6, 0.98));
+  border: 3px solid var(--gold-bright);
+  box-shadow: inset 0 0 0 2px #050806;
+}
+
+.reconnect-banner[hidden] {
+  display: none;
+}
+
+.reconnect-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reconnect-banner-text p {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--text-light);
+}
+
+.reconnect-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.mode-select-card {
+  appearance: none;
+  text-align: left;
+  padding: 12px;
+  background: linear-gradient(180deg, rgba(16, 34, 23, 0.92), rgba(9, 16, 11, 0.98));
+  border: 3px solid var(--green-bright);
+  box-shadow: 0 3px 0 #050806;
+  color: var(--text-light);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mode-select-card strong {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: var(--gold-bright);
+}
+
+.mode-select-card small {
+  font-size: 0.88rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.mode-select-card.is-selected {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(84, 62, 16, 0.55), rgba(16, 30, 21, 0.98));
+  box-shadow: 0 0 12px rgba(242, 193, 78, 0.3);
+}
+
+.mode-select-badge {
+  align-self: flex-start;
+  font-family: var(--font-pixel);
+  font-size: 0.38rem;
+  padding: 3px 6px;
+  background: rgba(45, 90, 59, 0.85);
+  border: 1px solid #5cd685;
+  color: #b7f5ca;
+}
+
+.mode-select-badge.is-intense {
+  background: rgba(128, 28, 28, 0.85);
+  border-color: #ff8585;
+  color: #ffd6d6;
+}
+
+.lobby-mode-badge {
+  align-self: flex-start;
+  font-family: var(--font-pixel);
+  font-size: 0.42rem;
+  padding: 4px 7px;
+  background: rgba(242, 193, 78, 0.16);
+  border: 1px solid var(--gold-main);
+  color: var(--gold-bright);
+}
+
+.lobby-mode-badge.is-real-life {
+  background: rgba(140, 28, 28, 0.55);
+  border-color: #ff7a7a;
+  color: #ffd4d4;
+}
+
+.local-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.turn-timer-pill {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  padding: 4px 8px;
+  background: rgba(15, 34, 22, 0.96);
+  border: 2px solid var(--gold-main);
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.turn-timer-pill.is-warn {
+  border-color: #f59e0b;
+  color: #fde68a;
+  background: rgba(74, 46, 8, 0.96);
+}
+
+.turn-timer-pill.is-danger {
+  border-color: #ff5c5c;
+  color: #ffffff;
+  background: rgba(138, 22, 22, 0.96);
+  animation: connPulse 500ms steps(2, end) infinite;
+}
+
+.turn-timer-pill.is-paused {
+  border-color: #8c9c90;
+  color: #d1ddd4;
+  background: rgba(30, 38, 33, 0.95);
+}
+
+.hud-heart-icon[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .mode-select-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reconnect-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .reconnect-banner-actions .arcade-btn {
+    width: 100%;
+  }
+}

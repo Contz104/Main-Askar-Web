@@ -6,10 +6,10 @@ A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian chil
 
 ## Project Status
 
-- **Current Phase:** Phase 9 — Multiplayer Match System (`v0.9.0`)
+- **Current Phase:** Phase 9.5 — Multiplayer Improvements & Game Modes (`v0.9.5`)
 - **Developer:** Starless Studio
-- **Implemented:** Complete Phase 1–8 features + **Real-Time Online 1v1 Multiplayer Match System** (`js/online-match.js`, updated `database.rules.json`): Host-initialized online matches from Waiting Lobby rooms, synchronized turn-based simultaneous confirm/reveal combat (`SHOOT`, `RELOAD`, `DEFEND`, `WAIT`), immutable append-only `turnActions/{currentTurnKey}` validation, atomic Firebase `runTransaction` resolution, Best-of-3 round & match result sync, mutual-agreement Rematch, and graceful disconnect/reconnect grace handling (all on **Firebase Spark Free Plan**).
-- **Deferred to Future Phases:** Automatic Quick Match matchmaking & final release polish.
+- **Implemented:** Complete Phase 1–9 features + **Match Reconnection System** (saved session banner + rejoin via original Room Code without creating a new match, no forced victory on disconnect, mutual End Match & configurable reconnect timeout), **Bilingual Turn Voice Alerts** (`"Your Turn!"` / `"Giliran Awak!"` via Web Speech API + SFX fallback), **Synchronized 20-Second Turn Timer + Automatic Valid Random Action**, **Game Mode Selection** (**Best of 3** & **Real Life Mode** — 1 HP, 0 Ammo, 1-hit elimination), and **Synchronized Character Action Animations** (`SHOOT`, `RELOAD`, `DEFEND`, `WAIT` + pixel FX returning cleanly to `IDLE`), all on **Firebase Spark Free Plan**.
+- **Deferred to Future Phases:** Phase 10 final polish / matchmaking.
 
 ---
 
@@ -35,7 +35,8 @@ main-askar-online/
 │   ├── main.js                 # App entry point & bootstrap
 │   ├── config.js               # Canvas settings, palette, relative asset manifest, fighter slots
 │   ├── asset-loader.js         # Preloader for images & retro audio with progress reporting
-│   ├── audio.js                # BGM & SFX volume manager with graceful autoplay/missing-file handling
+│   ├── audio.js                # BGM, SFX & master mute manager with graceful autoplay handling
+│   ├── turn-alert.js           # Phase 9.5 Bilingual Turn Voice Alert ("Your Turn!" / "Giliran Awak!")
 │   ├── i18n.js                 # Bilingual English & Bahasa Melayu translation dictionary
 │   ├── navigation.js           # Centralized screen navigation, History API back support & keyboard nav
 │   ├── character-config.js     # Centralized Red & Blue Soldier roster & animation definitions

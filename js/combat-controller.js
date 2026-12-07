@@ -8,7 +8,9 @@
 import {
   COMBAT_PHASES,
   COMBAT_RULES,
+  GAME_MODES,
   getOpponentSlot,
+  getRulesForGameMode,
 } from './combat-config.js';
 import { validateCombatAction, commitCombatAction } from './combat-resolver.js';
 
@@ -16,17 +18,30 @@ export class CombatController {
   /**
    * @param {{
    *   rules?: typeof COMBAT_RULES,
+   *   gameMode?: string,
    *   onChange?: (snapshot: object, event: object | null) => void
    * }} [options]
    */
   constructor(options = {}) {
-    this.rules = Object.freeze({ ...COMBAT_RULES, ...(options.rules || {}) });
+    const baseRules = options.gameMode
+      ? getRulesForGameMode(options.gameMode)
+      : COMBAT_RULES;
+    this.rules = Object.freeze({ ...baseRules, ...(options.rules || {}) });
     this.onChange = options.onChange || null;
     this._isResolvingLock = false;
 
     this.state = this._createFreshMatchState();
     this.pendingAction = null;
     this.lastEvent = null;
+  }
+
+  /**
+   * Switch Local 1v1 game mode (BEST_OF_3 or REAL_LIFE) cleanly before starting.
+   */
+  setGameMode(modeId = GAME_MODES.BEST_OF_3) {
+    this.rules = getRulesForGameMode(modeId);
+    this.restartMatch();
+    return this.rules.gameMode;
   }
 
   _createPlayerStatus(slot, isActiveTurn) {

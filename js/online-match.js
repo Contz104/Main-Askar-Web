@@ -1,22 +1,26 @@
 /**
- * MAIN ASKAR ONLINE — Real-Time Online 1v1 Match Manager (Phase 9)
+ * MAIN ASKAR ONLINE — Real-Time Online 1v1 Match Manager (Phase 9.5)
  *
- * Synchronizes 1v1 online gameplay over Firebase Realtime Database (Spark Free Plan):
- * - Reuses the exact deterministic combat rules & simultaneous confirm/reveal engine
- *   from js/combat-config.js and js/combat-resolver.js
- * - Append-only turn action log (`turnActions/{currentTurnKey}`) validated by Security Rules
- * - Host-authoritative atomic `runTransaction` state resolution
- * - Best-of-3 round sync, mutual-consent Rematch, and graceful disconnect/reconnect grace period
+ * Improvements over Phase 9 (100% Firebase Spark Free Plan):
+ * - Game Modes: BEST_OF_3 (3 HP, 1 Ammo, BO3) & REAL_LIFE (1 HP, 0 Ammo, Sudden Elimination)
+ * - Reliable Match Reconnection (localStorage session recovery + Rejoin by original Room Code)
+ * - No forced/automatic victory on disconnect: reconnectable state + Mutual End Match + timeout -> ABANDONED (no winner)
+ * - Synchronized 20-second Turn Timer (`turnDeadline` + `.info/serverTimeOffset`, never resets on refresh/reconnect)
+ * - Automatic Valid Random Action when turn timer expires (deduplicated, rule-validated)
+ * - Bilingual Turn Voice Alert integration ("Your Turn!" / "Giliran Awak!")
+ * - Synchronized Character Action Animations (SHOOT, RELOAD, DEFEND, WAIT -> return to IDLE)
  */
 
 import { DB_PATHS } from './firebase-config.js';
 import { CONNECTION_STATES } from './firebase.js';
 import { CHARACTER_STATES } from './character-config.js';
 import {
+  COMBAT_ACTION_ORDER,
   COMBAT_PHASES,
-  COMBAT_RULES,
+  GAME_MODES,
   getCombatActionDef,
   getOpponentSlot,
+  getRulesForGameMode,
 } from './combat-config.js';
 import { validateCombatAction, commitCombatAction } from './combat-resolver.js';
 
@@ -25,15 +29,23 @@ export const ONLINE_MATCH_STATUS = Object.freeze({
   ROUND_OVER: 'ROUND_OVER',
   MATCH_OVER: 'MATCH_OVER',
   ABANDONED: 'ABANDONED',
+  CLOSED: 'CLOSED',
 });
 
-const DEFAULT_DISCONNECT_GRACE_MS = 25000; // 25s grace period (server rule enforces >= 20s)
+const ACTIVE_SESSION_STORAGE_KEY = 'mainAskarOnline.activeOnlineMatch.v1';
+const DEFAULT_TURN_DURATION_MS = 20000; // 20 seconds per turn
+const DEFAULT_RECONNECT_TIMEOUT_MS = 60000; // 60 seconds reconnect timeout (server rule >= 20s)
 const ROUND_OVERLAY_DELAY_MS = 1700;
 const MATCH_RESULT_DELAY_MS = 2400;
+const ACTION_ANIM_DURATION_MS = 780;
 
 function dbStatusToCombatPhase(status) {
   if (status === ONLINE_MATCH_STATUS.ROUND_OVER) return COMBAT_PHASES.ROUND_OVER;
-  if (status === ONLINE_MATCH_STATUS.MATCH_OVER || status === ONLINE_MATCH_STATUS.ABANDONED) {
+  if (
+    status === ONLINE_MATCH_STATUS.MATCH_OVER ||
+    status === ONLINE_MATCH_STATUS.ABANDONED ||
+    status === ONLINE_MATCH_STATUS.CLOSED
+  ) {
     return COMBAT_PHASES.MATCH_OVER;
   }
   return COMBAT_PHASES.ACTIVE_TURN;
@@ -50,35 +62,42 @@ export class OnlineMatchManager {
    * @param {{
    *   firebaseService: import('./firebase.js').FirebaseService,
    *   gestureState: import('./gesture-state.js').GestureStateManager,
+   *   turnAlert?: import('./turn-alert.js').TurnAlertManager,
    *   getGame: () => import('./game.js').Game | null,
    *   navigation: import('./navigation.js').NavigationManager,
    *   audioManager: import('./audio.js').AudioManager,
    *   onUpdate?: (snapshot: object, event: object | null) => void,
-   *   disconnectGraceMs?: number,
+   *   turnDurationMs?: number,
+   *   reconnectTimeoutMs?: number,
    * }} deps
    */
   constructor({
     firebaseService,
     gestureState,
+    turnAlert = null,
     getGame,
     navigation,
     audioManager,
     onUpdate,
-    disconnectGraceMs = DEFAULT_DISCONNECT_GRACE_MS,
+    turnDurationMs = DEFAULT_TURN_DURATION_MS,
+    reconnectTimeoutMs = DEFAULT_RECONNECT_TIMEOUT_MS,
   }) {
     this.firebase = firebaseService;
     this.gestureState = gestureState;
+    this.turnAlert = turnAlert;
     this.getGame = getGame;
     this.navigation = navigation;
     this.audio = audioManager;
     this.onUpdate = onUpdate || null;
 
-    this.rules = COMBAT_RULES;
-    this.disconnectGraceMs = disconnectGraceMs;
+    this.rules = getRulesForGameMode(GAME_MODES.BEST_OF_3);
+    this.turnDurationMs = turnDurationMs;
+    this.reconnectTimeoutMs = reconnectTimeoutMs;
 
     this.isActive = false;
     this.matchId = null;
     this.roomCode = null;
+    this.gameMode = GAME_MODES.BEST_OF_3;
     this.localRole = null; // 'player1' | 'player2'
     this.matchData = null;
 
@@ -89,19 +108,28 @@ export class OnlineMatchManager {
     this.matchStartedAt = 0;
     this.matchEndedAt = 0;
 
+    this._serverTimeOffsetMs = 0;
+    this._offsetUnsubscribe = null;
     this._matchUnsubscribe = null;
     this._disconnectHandle = null;
+    this._enteringMatchId = null;
+    this._enterPromise = null;
     this._submittingSeq = null;
     this._awaitingOwnActionWrite = false;
     this._resolvingTurnKey = null;
+    this._autoSubmittedKeys = new Set();
     this._lastProcessedEventSeq = -1;
     this._lastRematchCount = 0;
     this._wasDisconnectedInMatch = false;
+    this._isPlayingActionAnim = false;
     this._timers = new Set();
-    this._graceTicker = null;
+    this._matchTicker = null;
 
-    // Auto-restore connection state in active online match when network returns
+    // Watch Firebase connection state for automatic server-time sync & seamless reconnect
     this._fbUnsub = this.firebase.onStatusChange((snap) => {
+      if (snap.status === CONNECTION_STATES.CONNECTED) {
+        this._attachServerOffsetListener();
+      }
       if (!this.isActive || !this.matchId || !this.localRole) return;
       if (snap.status === CONNECTION_STATES.CONNECTED) {
         if (this._wasDisconnectedInMatch) {
@@ -115,6 +143,23 @@ export class OnlineMatchManager {
         this._wasDisconnectedInMatch = true;
       }
       this._emit(this.lastEvent);
+    });
+  }
+
+  getServerNow() {
+    return Date.now() + (this._serverTimeOffsetMs || 0);
+  }
+
+  _attachServerOffsetListener() {
+    if (this._offsetUnsubscribe) return;
+    const ctx = this.firebase.getDatabaseContext();
+    if (!ctx.ok) return;
+    const { ref, onValue } = ctx.sdk;
+    this._offsetUnsubscribe = onValue(ref(ctx.db, '.info/serverTimeOffset'), (snap) => {
+      const val = snap.val();
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        this._serverTimeOffsetMs = val;
+      }
     });
   }
 
@@ -145,10 +190,158 @@ export class OnlineMatchManager {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Active Session Persistence & Match Reconnection (Phase 9.5)
+  // -------------------------------------------------------------------------
+
+  _saveActiveSession(payload) {
+    try {
+      window.localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+
+  _readSavedSession() {
+    try {
+      const raw = window.localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.matchId || !parsed?.roomCode || !parsed?.uid) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  clearSavedSession() {
+    try {
+      window.localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
   /**
-   * Host-only: create an initial authoritative online match node in Firebase from a ready room.
+   * Check whether the authenticated player has an active reconnectable online match
+   * (e.g., after accidental tab close, page refresh, or temporary network drop).
    */
-  async initializeMatchFromRoom(roomCode, room) {
+  async checkReconnectableSession() {
+    const saved = this._readSavedSession();
+    if (!saved) return { available: false };
+
+    const ctx = this.firebase.getDatabaseContext();
+    if (!ctx.ok) return { available: false, reason: 'NOT_CONNECTED' };
+
+    if (saved.uid !== ctx.uid) {
+      return { available: false, reason: 'UID_MISMATCH' };
+    }
+
+    try {
+      const { ref, get } = ctx.sdk;
+      const snap = await get(ref(ctx.db, `${DB_PATHS.MATCHES}/${saved.matchId}`));
+      if (!snap.exists()) {
+        this.clearSavedSession();
+        return { available: false, reason: 'MATCH_MISSING' };
+      }
+
+      const match = snap.val();
+      const isParticipant =
+        match.players?.player1?.uid === ctx.uid || match.players?.player2?.uid === ctx.uid;
+      if (!isParticipant) {
+        this.clearSavedSession();
+        return { available: false, reason: 'UNAUTHORIZED' };
+      }
+
+      const reconnectable =
+        match.status === ONLINE_MATCH_STATUS.ACTIVE ||
+        match.status === ONLINE_MATCH_STATUS.ROUND_OVER;
+      if (!reconnectable) {
+        this.clearSavedSession();
+        return { available: false, reason: 'MATCH_ENDED', status: match.status };
+      }
+
+      return {
+        available: true,
+        matchId: saved.matchId,
+        roomCode: match.roomCode,
+        gameMode: match.gameMode || GAME_MODES.BEST_OF_3,
+        roundNumber: match.roundNumber,
+        role: match.players.player1.uid === ctx.uid ? 'player1' : 'player2',
+        status: match.status,
+      };
+    } catch {
+      return { available: false, reason: 'READ_FAILED' };
+    }
+  }
+
+  /**
+   * Reconnect directly to the saved active match without creating a new match.
+   */
+  async reconnectSavedMatch() {
+    const check = await this.checkReconnectableSession();
+    if (!check.available || !check.matchId) {
+      return { ok: false, code: check.reason || 'NO_SAVED_MATCH' };
+    }
+    return this.enterMatch(check.matchId);
+  }
+
+  /**
+   * Rejoin an existing match using its original Room Code.
+   * Verifies authenticated UID against match participants; rejects unauthorized users.
+   */
+  async rejoinByRoomCode(rawCode) {
+    const code = typeof rawCode === 'string' ? rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    if (!code || code.length < 4 || code.length > 12) {
+      return { ok: false, code: 'INVALID_CODE' };
+    }
+
+    const ctx = this.firebase.getDatabaseContext();
+    if (!ctx.ok) {
+      return { ok: false, code: 'NOT_CONNECTED' };
+    }
+
+    try {
+      const { ref, get } = ctx.sdk;
+      const roomSnap = await get(ref(ctx.db, `${DB_PATHS.ROOMS}/${code}`));
+      if (!roomSnap.exists()) {
+        return { ok: false, code: 'ROOM_NOT_FOUND' };
+      }
+      const room = roomSnap.val();
+      if (!room.matchId) {
+        return { ok: false, code: 'NO_ACTIVE_MATCH' };
+      }
+
+      const isParticipant =
+        room.players?.player1?.uid === ctx.uid || room.players?.player2?.uid === ctx.uid;
+      if (!isParticipant) {
+        return { ok: false, code: 'UNAUTHORIZED' };
+      }
+
+      const matchSnap = await get(ref(ctx.db, `${DB_PATHS.MATCHES}/${room.matchId}`));
+      if (!matchSnap.exists()) {
+        return { ok: false, code: 'MATCH_NOT_FOUND' };
+      }
+      const match = matchSnap.val();
+      if (
+        match.status !== ONLINE_MATCH_STATUS.ACTIVE &&
+        match.status !== ONLINE_MATCH_STATUS.ROUND_OVER
+      ) {
+        return { ok: false, code: 'MATCH_ALREADY_ENDED' };
+      }
+
+      return this.enterMatch(room.matchId);
+    } catch (err) {
+      const isDenied = String(err?.code || err?.message || '').includes('PERMISSION_DENIED');
+      return { ok: false, code: isDenied ? 'UNAUTHORIZED' : 'FIREBASE_ERROR' };
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Match Initialization (Host Only — Respects Selected Game Mode)
+  // -------------------------------------------------------------------------
+
+  async initializeMatchFromRoom(roomCode, room, options = {}) {
     const ctx = this.firebase.getDatabaseContext();
     if (!ctx.ok) {
       return { ok: false, code: 'NOT_CONNECTED', message: 'Firebase is disconnected.' };
@@ -166,18 +359,27 @@ export class OnlineMatchManager {
       return { ok: false, code: 'PLAYERS_NOT_READY', message: 'Both players must be connected and Ready.' };
     }
 
-    const now = Date.now();
-    const matchId = `M_${roomCode}_${now}`;
-    const starter = this.rules.firstRoundStarter;
+    const modeId =
+      room.gameMode === GAME_MODES.REAL_LIFE ? GAME_MODES.REAL_LIFE : GAME_MODES.BEST_OF_3;
+    const modeRules = getRulesForGameMode(modeId);
+    const turnMs =
+      Number(options.turnDurationMs) >= 3000 ? Number(options.turnDurationMs) : this.turnDurationMs;
+
+    const now = this.getServerNow();
+    const matchId = `M_${roomCode}_${Date.now()}`;
+    const starter = modeRules.firstRoundStarter;
 
     const initialMatch = {
       roomCode,
       hostId: p1.uid,
+      gameMode: modeId,
       status: ONLINE_MATCH_STATUS.ACTIVE,
       roundNumber: 1,
       turnNumber: 1,
       actionSeq: 0,
       currentTurnKey: 'a0',
+      turnDeadline: now + turnMs,
+      turnDurationMs: turnMs,
       roundStarter: starter,
       activeTurn: starter,
       roundWinner: 'none',
@@ -193,10 +395,10 @@ export class OnlineMatchManager {
         player1: {
           uid: p1.uid,
           displayName: p1.displayName,
-          health: this.rules.startingHealth,
-          maxHealth: this.rules.maxHealth,
-          ammo: this.rules.startingAmmo,
-          maxAmmo: this.rules.maxAmmo,
+          health: modeRules.startingHealth,
+          maxHealth: modeRules.maxHealth,
+          ammo: modeRules.startingAmmo,
+          maxAmmo: modeRules.maxAmmo,
           isDefending: false,
           currentAction: 'NONE',
           connected: true,
@@ -205,10 +407,10 @@ export class OnlineMatchManager {
         player2: {
           uid: p2.uid,
           displayName: p2.displayName,
-          health: this.rules.startingHealth,
-          maxHealth: this.rules.maxHealth,
-          ammo: this.rules.startingAmmo,
-          maxAmmo: this.rules.maxAmmo,
+          health: modeRules.startingHealth,
+          maxHealth: modeRules.maxHealth,
+          ammo: modeRules.startingAmmo,
+          maxAmmo: modeRules.maxAmmo,
           isDefending: false,
           currentAction: 'NONE',
           connected: true,
@@ -220,6 +422,10 @@ export class OnlineMatchManager {
         player2: 'NONE',
       },
       rematchRequests: {
+        player1: false,
+        player2: false,
+      },
+      endMatchRequests: {
         player1: false,
         player2: false,
       },
@@ -236,13 +442,14 @@ export class OnlineMatchManager {
         roundWinner: 'none',
         matchWinner: 'none',
         nextTurn: starter,
+        autoRandom: false,
       },
     };
 
     try {
       const { ref, set } = ctx.sdk;
       await set(ref(ctx.db, `${DB_PATHS.MATCHES}/${matchId}`), initialMatch);
-      return { ok: true, matchId, match: initialMatch };
+      return { ok: true, matchId, gameMode: modeId, match: initialMatch };
     } catch (err) {
       return {
         ok: false,
@@ -255,20 +462,36 @@ export class OnlineMatchManager {
   }
 
   /**
-   * Enter a live online match, attach Firebase realtime listener & presence, and open Arena.
+   * Enter or reconnect to a live online match, restoring exact match state & remaining timer.
    */
   async enterMatch(matchId) {
     if (!matchId) return { ok: false, code: 'INVALID_MATCH_ID' };
     if (this.isActive && this.matchId === matchId) {
       return { ok: true, matchId, alreadyActive: true };
     }
+    if (this._enteringMatchId === matchId && this._enterPromise) {
+      return this._enterPromise;
+    }
+
+    this._enteringMatchId = matchId;
+    this._enterPromise = this._enterMatchInternal(matchId).finally(() => {
+      if (this._enteringMatchId === matchId) {
+        this._enteringMatchId = null;
+        this._enterPromise = null;
+      }
+    });
+    return this._enterPromise;
+  }
+
+  async _enterMatchInternal(matchId) {
 
     const ctx = this.firebase.getDatabaseContext();
     if (!ctx.ok) {
       return { ok: false, code: 'NOT_CONNECTED' };
     }
 
-    await this.leaveMatch({ silent: true });
+    await this.leaveMatch({ silent: true, clearSaved: false });
+    this._attachServerOffsetListener();
 
     const { ref, get, onValue, update } = ctx.sdk;
     const matchRef = ref(ctx.db, `${DB_PATHS.MATCHES}/${matchId}`);
@@ -289,31 +512,51 @@ export class OnlineMatchManager {
       return { ok: false, code: 'NOT_PARTICIPANT' };
     }
 
+    const modeId =
+      data.gameMode === GAME_MODES.REAL_LIFE ? GAME_MODES.REAL_LIFE : GAME_MODES.BEST_OF_3;
+
     this.isActive = true;
     this.matchId = matchId;
     this.roomCode = data.roomCode;
+    this.gameMode = modeId;
+    this.rules = getRulesForGameMode(modeId);
     this.localRole = role;
     this.matchData = data;
     this.pendingAction = null;
-    this.showRoundOverlay = false;
+    this.showRoundOverlay = data.status === ONLINE_MATCH_STATUS.ROUND_OVER;
     this.isTransitionLocked = false;
     this.matchStartedAt = data.createdAt || Date.now();
     this.matchEndedAt = 0;
     this._submittingSeq = null;
     this._awaitingOwnActionWrite = false;
     this._resolvingTurnKey = null;
-    this._lastProcessedEventSeq = -1;
+    this._autoSubmittedKeys.clear();
+    // On reconnect, treat existing lastEvent as already rendered (don't replay old animations!),
+    // while resetting turnAlert so reconnecting on your own active turn still alerts once!
+    this._lastProcessedEventSeq = typeof data.lastEvent?.seq === 'number' ? data.lastEvent.seq : -1;
     this._lastRematchCount = data.rematchCount || 0;
     this._wasDisconnectedInMatch = false;
+    this._isPlayingActionAnim = false;
 
+    this.turnAlert?.resetSession();
     this._clearArenaGestures();
 
-    // Register onDisconnect (marks disconnectedAt without immediately forfeiting!)
+    // Persist session in localStorage so accidental close / page refresh can reconnect!
+    this._saveActiveSession({
+      roomCode: data.roomCode,
+      matchId,
+      role,
+      uid: ctx.uid,
+      gameMode: modeId,
+      savedAt: Date.now(),
+    });
+
+    // Register onDisconnect (marks disconnectedAt without declaring a winner!)
     await this._registerDisconnectHandler(matchId, role, ctx);
 
-    // Ensure local player is marked connected in match
+    // Mark local player connected in Firebase (does NOT touch turnDeadline!)
     if (!data.players[role]?.connected || data.players[role]?.disconnectedAt !== 0) {
-      update(ref(ctx.db, `${DB_PATHS.MATCHES}/${matchId}/players/${role}`), {
+      await update(ref(ctx.db, `${DB_PATHS.MATCHES}/${matchId}/players/${role}`), {
         connected: true,
         disconnectedAt: 0,
       }).catch(() => {});
@@ -321,15 +564,16 @@ export class OnlineMatchManager {
 
     this.firebase.writePlayerData({ status: 'in_match' }).catch(() => {});
 
-    // Start 1-second grace-period ticker for opponent disconnect countdown
-    this._startGraceTicker();
+    // Start 250ms ticker for synchronized 20s turn timer, auto-random action, and reconnect timeout
+    this._startMatchTicker();
 
-    // Navigate both players into the existing Arena screen
     if (this.navigation.currentScreen !== 'arena') {
       this.navigation.goTo('arena');
     }
 
-    // Attach single efficient realtime listener on matches/{matchId}
+    // Immediately sync UI, turn timer & turn voice alert from the fetched match snapshot
+    this._handleMatchSnapshot(data);
+
     this._matchUnsubscribe = onValue(
       matchRef,
       (liveSnap) => {
@@ -342,15 +586,16 @@ export class OnlineMatchManager {
       }
     );
 
-    return { ok: true, matchId, role };
+    return { ok: true, matchId, role, gameMode: modeId };
   }
 
   /**
-   * Cleanly detach listeners, cancel onDisconnect, and exit online match mode.
+   * Leave the match locally. Preserves the match in Firebase so the player can reconnect
+   * unless the match has already ended or `clearSaved` is explicitly true.
    */
-  async leaveMatch({ silent = false } = {}) {
+  async leaveMatch({ silent = false, clearSaved = false } = {}) {
     this._clearAllTimers();
-    this._stopGraceTicker();
+    this._stopMatchTicker();
     this._clearArenaGestures();
 
     if (this._matchUnsubscribe) {
@@ -374,6 +619,16 @@ export class OnlineMatchManager {
     const wasActive = this.isActive;
     const oldMatchId = this.matchId;
     const oldRole = this.localRole;
+    const oldStatus = this.matchData?.status;
+
+    if (
+      clearSaved ||
+      oldStatus === ONLINE_MATCH_STATUS.MATCH_OVER ||
+      oldStatus === ONLINE_MATCH_STATUS.ABANDONED ||
+      oldStatus === ONLINE_MATCH_STATUS.CLOSED
+    ) {
+      this.clearSavedSession();
+    }
 
     this.isActive = false;
     this.matchId = null;
@@ -387,6 +642,7 @@ export class OnlineMatchManager {
     this._submittingSeq = null;
     this._awaitingOwnActionWrite = false;
     this._resolvingTurnKey = null;
+    this._isPlayingActionAnim = false;
 
     if (wasActive && oldMatchId && oldRole) {
       const ctx = this.firebase.getDatabaseContext();
@@ -394,7 +650,7 @@ export class OnlineMatchManager {
         const { ref, update } = ctx.sdk;
         update(ref(ctx.db, `${DB_PATHS.MATCHES}/${oldMatchId}/players/${oldRole}`), {
           connected: false,
-          disconnectedAt: Date.now(),
+          disconnectedAt: this.getServerNow(),
         }).catch(() => {});
         this.firebase.writePlayerData({ status: 'idle' }).catch(() => {});
       }
@@ -407,7 +663,7 @@ export class OnlineMatchManager {
   }
 
   // -------------------------------------------------------------------------
-  // CombatController-Compatible Player Action API (Used by CombatUI!)
+  // Action Validation, Manual Submission & Automatic Valid Random Action
   // -------------------------------------------------------------------------
 
   validateAction(playerSlot, actionId) {
@@ -422,6 +678,29 @@ export class OnlineMatchManager {
     }
     const combatState = this._dbMatchToCombatState(this.matchData);
     return validateCombatAction(combatState, playerSlot, actionId, this.rules);
+  }
+
+  /**
+   * Compute all legal actions for `playerSlot` using the existing combat validator,
+   * then pick ONE valid random action (never invalid!).
+   */
+  pickValidRandomAction(playerSlot) {
+    if (!this.matchData) return null;
+    const combatState = this._dbMatchToCombatState(this.matchData);
+    const validActions = COMBAT_ACTION_ORDER.filter(
+      (act) => validateCombatAction(combatState, playerSlot, act, this.rules).ok
+    );
+    if (validActions.length === 0) return null;
+
+    let idx = 0;
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      idx = buf[0] % validActions.length;
+    } else {
+      idx = Math.floor(Math.random() * validActions.length);
+    }
+    return validActions[idx];
   }
 
   selectAction(playerSlot, actionId) {
@@ -469,10 +748,10 @@ export class OnlineMatchManager {
   }
 
   /**
-   * Submit the selected action to Firebase's immutable `turnActions/{currentTurnKey}` slot.
-   * Security Rules strictly enforce activeTurn, uid ownership, ammo rules, and no duplicates/replays.
+   * Submit either a player's selected action or an automatic timeout random action
+   * to the immutable `turnActions/{currentTurnKey}` node.
    */
-  async confirmAction(explicitSlot = null) {
+  async confirmAction(explicitSlot = null, { overrideAction = null, autoRandom = false } = {}) {
     if (!this.isActive || !this.matchData) {
       return { ok: false, reason: 'NO_ACTIVE_MATCH' };
     }
@@ -482,7 +761,7 @@ export class OnlineMatchManager {
       const rejectEvent = {
         type: 'ACTION_REJECTED',
         actor: slot,
-        action: this.pendingAction,
+        action: overrideAction || this.pendingAction,
         reason: 'NOT_YOUR_TURN',
       };
       this.lastEvent = rejectEvent;
@@ -490,7 +769,8 @@ export class OnlineMatchManager {
       return { ok: false, reason: 'NOT_YOUR_TURN' };
     }
 
-    if (!this.pendingAction) {
+    const actionToSubmit = overrideAction || this.pendingAction;
+    if (!actionToSubmit) {
       return { ok: false, reason: 'NO_ACTION_SELECTED' };
     }
 
@@ -503,7 +783,6 @@ export class OnlineMatchManager {
       return { ok: false, reason: 'NOT_CONNECTED' };
     }
 
-    const actionToSubmit = this.pendingAction;
     const check = this.validateAction(this.localRole, actionToSubmit);
     if (!check.ok) {
       return { ok: false, reason: check.reason };
@@ -526,17 +805,17 @@ export class OnlineMatchManager {
         actor: this.localRole,
         uid: ctx.uid,
         action: actionToSubmit,
-        submittedAt: Date.now(),
+        autoRandom: Boolean(autoRandom),
+        submittedAt: this.getServerNow(),
       });
       this._awaitingOwnActionWrite = false;
-      // If local player is Host, now that the server confirmed turnActions/{turnKey}, resolve atomically!
+
       if (this.localRole === 'player1' && this.matchData?.currentTurnKey === turnKey) {
         this._hostResolvePendingAction(turnKey);
       }
-      return { ok: true, seq, action: actionToSubmit };
+      return { ok: true, seq, action: actionToSubmit, autoRandom: Boolean(autoRandom) };
     } catch (err) {
       this._awaitingOwnActionWrite = false;
-      // Release lock so player can retry if a transient error occurred
       if (this._submittingSeq === seq) {
         this._submittingSeq = null;
       }
@@ -553,16 +832,13 @@ export class OnlineMatchManager {
     }
   }
 
-  /**
-   * Host-only: advance from ROUND_OVER to the next round via atomic Firebase transaction.
-   */
+  // -------------------------------------------------------------------------
+  // Round Progression, Mutual Rematch, Mutual End Match & Disconnect Timeout
+  // -------------------------------------------------------------------------
+
   async startNextRound() {
-    if (!this.isActive || !this.matchData) {
-      return { ok: false, reason: 'NO_ACTIVE_MATCH' };
-    }
-    if (this.localRole !== 'player1') {
-      return { ok: false, reason: 'HOST_ONLY' };
-    }
+    if (!this.isActive || !this.matchData) return { ok: false, reason: 'NO_ACTIVE_MATCH' };
+    if (this.localRole !== 'player1') return { ok: false, reason: 'HOST_ONLY' };
     if (this.matchData.status !== ONLINE_MATCH_STATUS.ROUND_OVER) {
       return { ok: false, reason: 'ROUND_NOT_OVER' };
     }
@@ -576,14 +852,16 @@ export class OnlineMatchManager {
     try {
       const tx = await runTransaction(matchRef, (cur) => {
         if (!cur || cur.status !== ONLINE_MATCH_STATUS.ROUND_OVER) return cur;
+        const modeRules = getRulesForGameMode(cur.gameMode);
         const nextRound = (cur.roundNumber || 1) + 1;
-        const first = this.rules.firstRoundStarter;
-        const starter = this.rules.alternateRoundStarter
+        const first = modeRules.firstRoundStarter;
+        const starter = modeRules.alternateRoundStarter
           ? nextRound % 2 === 1
             ? first
             : getOpponentSlot(first)
           : first;
-        const now = Date.now();
+        const now = this.getServerNow();
+        const turnMs = cur.turnDurationMs || this.turnDurationMs;
         const nextEvtSeq = (cur.lastEvent?.seq || 0) + 1;
 
         return {
@@ -591,6 +869,7 @@ export class OnlineMatchManager {
           status: ONLINE_MATCH_STATUS.ACTIVE,
           roundNumber: nextRound,
           turnNumber: 1,
+          turnDeadline: now + turnMs,
           roundStarter: starter,
           activeTurn: starter,
           roundWinner: 'none',
@@ -599,15 +878,15 @@ export class OnlineMatchManager {
           players: {
             player1: {
               ...cur.players.player1,
-              health: this.rules.startingHealth,
-              ammo: this.rules.startingAmmo,
+              health: modeRules.startingHealth,
+              ammo: modeRules.startingAmmo,
               isDefending: false,
               currentAction: 'NONE',
             },
             player2: {
               ...cur.players.player2,
-              health: this.rules.startingHealth,
-              ammo: this.rules.startingAmmo,
+              health: modeRules.startingHealth,
+              ammo: modeRules.startingAmmo,
               isDefending: false,
               currentAction: 'NONE',
             },
@@ -625,6 +904,7 @@ export class OnlineMatchManager {
             roundWinner: 'none',
             matchWinner: 'none',
             nextTurn: starter,
+            autoRandom: false,
           },
         };
       });
@@ -634,16 +914,14 @@ export class OnlineMatchManager {
     }
   }
 
-  /**
-   * Request (or accept) an online Rematch. Only starts when BOTH players agree!
-   */
   async requestRematch() {
     if (!this.isActive || !this.matchData || !this.localRole) {
       return { ok: false, reason: 'NO_ACTIVE_MATCH' };
     }
     if (
       this.matchData.status !== ONLINE_MATCH_STATUS.MATCH_OVER &&
-      this.matchData.status !== ONLINE_MATCH_STATUS.ABANDONED
+      this.matchData.status !== ONLINE_MATCH_STATUS.ABANDONED &&
+      this.matchData.status !== ONLINE_MATCH_STATUS.CLOSED
     ) {
       return { ok: false, reason: 'MATCH_NOT_OVER' };
     }
@@ -664,9 +942,98 @@ export class OnlineMatchManager {
   }
 
   /**
-   * Claim victory if opponent has remained permanently disconnected past the grace period.
+   * Optional Mutual End Match: player requests to end the match safely without awarding victory.
+   * When BOTH players agree, match transitions to CLOSED with matchWinner = 'none'.
    */
-  async claimDisconnectVictory() {
+  async requestEndMatch() {
+    if (!this.isActive || !this.matchData || !this.localRole) {
+      return { ok: false, reason: 'NO_ACTIVE_MATCH' };
+    }
+    if (
+      this.matchData.status !== ONLINE_MATCH_STATUS.ACTIVE &&
+      this.matchData.status !== ONLINE_MATCH_STATUS.ROUND_OVER
+    ) {
+      return { ok: false, reason: 'MATCH_ALREADY_ENDED' };
+    }
+
+    const ctx = this.firebase.getDatabaseContext();
+    if (!ctx.ok) return { ok: false, reason: 'NOT_CONNECTED' };
+
+    try {
+      const { ref, set } = ctx.sdk;
+      await set(
+        ref(ctx.db, `${DB_PATHS.MATCHES}/${this.matchId}/endMatchRequests/${this.localRole}`),
+        true
+      );
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'END_MATCH_REQUEST_FAILED' };
+    }
+  }
+
+  /**
+   * Close match cleanly as CLOSED (no winner) once BOTH players agreed in endMatchRequests.
+   */
+  async _executeMutualEndMatch() {
+    if (this._resolvingTurnKey === 'END_MATCH') return;
+    const ctx = this.firebase.getDatabaseContext();
+    if (!ctx.ok) return;
+
+    this._resolvingTurnKey = 'END_MATCH';
+    const { ref, runTransaction } = ctx.sdk;
+    const matchRef = ref(ctx.db, `${DB_PATHS.MATCHES}/${this.matchId}`);
+
+    try {
+      await runTransaction(matchRef, (cur) => {
+        if (!cur) return cur;
+        if (
+          cur.status === ONLINE_MATCH_STATUS.MATCH_OVER ||
+          cur.status === ONLINE_MATCH_STATUS.ABANDONED ||
+          cur.status === ONLINE_MATCH_STATUS.CLOSED
+        ) {
+          return cur;
+        }
+        if (cur.endMatchRequests?.player1 !== true || cur.endMatchRequests?.player2 !== true) {
+          return cur;
+        }
+        const now = this.getServerNow();
+        const nextEvtSeq = (cur.lastEvent?.seq || 0) + 1;
+        return {
+          ...cur,
+          status: ONLINE_MATCH_STATUS.CLOSED,
+          matchWinner: 'none',
+          updatedAt: now,
+          lastEvent: {
+            seq: nextEvtSeq,
+            type: 'MATCH_ENDED_MUTUAL',
+            outcome: 'MATCH_ENDED_MUTUAL',
+            p1Action: 'NONE',
+            p2Action: 'NONE',
+            actor: 'none',
+            target: 'none',
+            damageDealt: 0,
+            roundNumber: cur.roundNumber,
+            roundWinner: 'none',
+            matchWinner: 'none',
+            nextTurn: 'none',
+            autoRandom: false,
+          },
+        };
+      });
+    } catch {
+      // Ignore concurrent transaction retry
+    } finally {
+      if (this._resolvingTurnKey === 'END_MATCH') {
+        this._resolvingTurnKey = null;
+      }
+    }
+  }
+
+  /**
+   * Mark match as ABANDONED / EXPIRED (NO automatic victory awarded!)
+   * ONLY after the disconnected opponent has exceeded `reconnectTimeoutMs`.
+   */
+  async markMatchAbandoned() {
     if (!this.isActive || !this.matchData || !this.localRole) {
       return { ok: false, reason: 'NO_ACTIVE_MATCH' };
     }
@@ -675,8 +1042,8 @@ export class OnlineMatchManager {
     if (!opponent || opponent.connected || !opponent.disconnectedAt) {
       return { ok: false, reason: 'OPPONENT_STILL_CONNECTED' };
     }
-    if (Date.now() - opponent.disconnectedAt < this.disconnectGraceMs) {
-      return { ok: false, reason: 'GRACE_PERIOD_ACTIVE' };
+    if (this.getServerNow() - opponent.disconnectedAt < this.reconnectTimeoutMs) {
+      return { ok: false, reason: 'TIMEOUT_NOT_REACHED' };
     }
 
     const ctx = this.firebase.getDatabaseContext();
@@ -688,38 +1055,43 @@ export class OnlineMatchManager {
     try {
       const tx = await runTransaction(matchRef, (cur) => {
         if (!cur) return cur;
-        if (cur.status === ONLINE_MATCH_STATUS.MATCH_OVER || cur.status === ONLINE_MATCH_STATUS.ABANDONED) {
+        if (
+          cur.status === ONLINE_MATCH_STATUS.MATCH_OVER ||
+          cur.status === ONLINE_MATCH_STATUS.ABANDONED ||
+          cur.status === ONLINE_MATCH_STATUS.CLOSED
+        ) {
           return cur;
         }
         const opp = cur.players?.[opponentRole];
         if (!opp || opp.connected) return cur;
 
-        const now = Date.now();
+        const now = this.getServerNow();
         const nextEvtSeq = (cur.lastEvent?.seq || 0) + 1;
         return {
           ...cur,
           status: ONLINE_MATCH_STATUS.ABANDONED,
-          matchWinner: this.localRole,
+          matchWinner: 'none',
           updatedAt: now,
           lastEvent: {
             seq: nextEvtSeq,
-            type: 'OPPONENT_FORFEIT',
-            outcome: 'OPPONENT_FORFEIT',
+            type: 'MATCH_ABANDONED',
+            outcome: 'MATCH_ABANDONED',
             p1Action: 'NONE',
             p2Action: 'NONE',
-            actor: this.localRole,
+            actor: 'none',
             target: opponentRole,
             damageDealt: 0,
             roundNumber: cur.roundNumber,
-            roundWinner: this.localRole,
-            matchWinner: this.localRole,
+            roundWinner: 'none',
+            matchWinner: 'none',
             nextTurn: 'none',
+            autoRandom: false,
           },
         };
       });
       return { ok: Boolean(tx.committed) };
     } catch (err) {
-      return { ok: false, reason: err?.message || 'CLAIM_FAILED' };
+      return { ok: false, reason: err?.message || 'ABANDON_FAILED' };
     }
   }
 
@@ -730,13 +1102,26 @@ export class OnlineMatchManager {
   _handleMatchSnapshot(match) {
     const prevRematchCount = this._lastRematchCount;
     this.matchData = match;
+    const modeId =
+      match.gameMode === GAME_MODES.REAL_LIFE ? GAME_MODES.REAL_LIFE : GAME_MODES.BEST_OF_3;
+    this.gameMode = modeId;
+    this.rules = getRulesForGameMode(modeId);
 
     // Release submission lock once actionSeq advances
     if (this._submittingSeq !== null && match.actionSeq > this._submittingSeq) {
       this._submittingSeq = null;
     }
 
-    // 1. Detect mutual Rematch start (both players agreed & Host reset the match)
+    // Clear saved reconnect pointer once match finishes cleanly
+    if (
+      match.status === ONLINE_MATCH_STATUS.MATCH_OVER ||
+      match.status === ONLINE_MATCH_STATUS.ABANDONED ||
+      match.status === ONLINE_MATCH_STATUS.CLOSED
+    ) {
+      this.clearSavedSession();
+    }
+
+    // 1. Detect mutual Rematch start
     if ((match.rematchCount || 0) > prevRematchCount) {
       this._lastRematchCount = match.rematchCount;
       this._clearAllTimers();
@@ -747,13 +1132,31 @@ export class OnlineMatchManager {
       this.matchStartedAt = match.updatedAt || Date.now();
       this.matchEndedAt = 0;
       this._submittingSeq = null;
+      this._awaitingOwnActionWrite = false;
       this._resolvingTurnKey = null;
+      this._autoSubmittedKeys.clear();
+      this._isPlayingActionAnim = false;
+      this.turnAlert?.resetSession();
+
+      // Re-save active session for the new rematch
+      const ctx = this.firebase.getDatabaseContext();
+      if (ctx.ok) {
+        this._saveActiveSession({
+          roomCode: match.roomCode,
+          matchId: this.matchId,
+          role: this.localRole,
+          uid: ctx.uid,
+          gameMode: modeId,
+          savedAt: Date.now(),
+        });
+      }
+
       if (this.navigation.currentScreen !== 'arena') {
         this.navigation.goTo('arena');
       }
     }
 
-    // 2. Host checks if there's an unresolved verified turnAction for currentTurnKey
+    // 2. Host resolves pending verified turnAction
     if (
       this.localRole === 'player1' &&
       !this._awaitingOwnActionWrite &&
@@ -764,17 +1167,28 @@ export class OnlineMatchManager {
       this._hostResolvePendingAction(match.currentTurnKey);
     }
 
-    // 3. Host checks if BOTH players agreed to Rematch
+    // 3. Either player (preferring Host) closes match if BOTH agreed to End Match
+    if (
+      (match.status === ONLINE_MATCH_STATUS.ACTIVE || match.status === ONLINE_MATCH_STATUS.ROUND_OVER) &&
+      match.endMatchRequests?.player1 === true &&
+      match.endMatchRequests?.player2 === true
+    ) {
+      this._executeMutualEndMatch();
+    }
+
+    // 4. Host executes Rematch if BOTH players agreed
     if (
       this.localRole === 'player1' &&
-      (match.status === ONLINE_MATCH_STATUS.MATCH_OVER || match.status === ONLINE_MATCH_STATUS.ABANDONED) &&
+      (match.status === ONLINE_MATCH_STATUS.MATCH_OVER ||
+        match.status === ONLINE_MATCH_STATUS.ABANDONED ||
+        match.status === ONLINE_MATCH_STATUS.CLOSED) &&
       match.rematchRequests?.player1 === true &&
       match.rematchRequests?.player2 === true
     ) {
       this._hostExecuteRematch();
     }
 
-    // 4. Process new authoritative event once per sequence number for gestures, SFX, animations & delays
+    // 5. Process each authoritative event strictly ONCE (prevents repeated animations!)
     const rawEvt = match.lastEvent || null;
     const evtSeq = typeof rawEvt?.seq === 'number' ? rawEvt.seq : -1;
     const normalizedEvt = this._normalizeDbEvent(rawEvt);
@@ -787,8 +1201,18 @@ export class OnlineMatchManager {
       this.lastEvent = normalizedEvt;
     }
 
-    // 5. Sync character stances when active
-    if (match.status === ONLINE_MATCH_STATUS.ACTIVE) {
+    // 6. Bilingual Turn Alert (plays ONCE per active turn for the local player; fires on reconnect if still your turn!)
+    const isMyActiveTurn =
+      match.status === ONLINE_MATCH_STATUS.ACTIVE &&
+      match.activeTurn === this.localRole &&
+      this._submittingSeq !== match.actionSeq;
+    if (isMyActiveTurn) {
+      const alertTurnKey = `${this.matchId}:${match.rematchCount || 0}:${match.actionSeq}`;
+      this.turnAlert?.notifyTurnIfNeeded({ turnKey: alertTurnKey, isMyTurn: true });
+    }
+
+    // 7. Sync idle/ready stances when active (and NOT mid-action animation!)
+    if (match.status === ONLINE_MATCH_STATUS.ACTIVE && !this._isPlayingActionAnim) {
       this._syncCharactersForTurn(match);
     }
 
@@ -811,8 +1235,9 @@ export class OnlineMatchManager {
         const entry = cur.turnActions?.[turnKey];
         if (!entry) return cur;
 
-        const combatState = this._dbMatchToCombatState(cur);
-        const result = commitCombatAction(combatState, entry.actor, entry.action, this.rules);
+        const modeRules = getRulesForGameMode(cur.gameMode);
+        const combatState = this._dbMatchToCombatState(cur, modeRules);
+        const result = commitCombatAction(combatState, entry.actor, entry.action, modeRules);
         if (!result.ok) {
           return cur;
         }
@@ -820,6 +1245,8 @@ export class OnlineMatchManager {
         const nextSeq = (cur.actionSeq || 0) + 1;
         const nextTurnKey = `a${nextSeq}`;
         const nextEvtSeq = (cur.lastEvent?.seq || 0) + 1;
+        const now = this.getServerNow();
+        const turnMs = cur.turnDurationMs || this.turnDurationMs;
         const ns = result.nextState;
         const ev = result.event;
 
@@ -830,11 +1257,12 @@ export class OnlineMatchManager {
           turnNumber: ns.turnNumber,
           actionSeq: nextSeq,
           currentTurnKey: nextTurnKey,
+          turnDeadline: now + turnMs,
           roundStarter: ns.roundStarter,
           activeTurn: ns.activeTurn,
           roundWinner: ns.roundWinner || 'none',
           matchWinner: ns.matchWinner || 'none',
-          updatedAt: Date.now(),
+          updatedAt: now,
           scores: {
             player1: ns.scores.player1,
             player2: ns.scores.player2,
@@ -872,6 +1300,7 @@ export class OnlineMatchManager {
             roundWinner: ev.roundWinner || 'none',
             matchWinner: ev.matchWinner || 'none',
             nextTurn: ev.nextTurn || 'none',
+            autoRandom: Boolean(entry.autoRandom),
           },
         };
       });
@@ -896,15 +1325,21 @@ export class OnlineMatchManager {
     try {
       await runTransaction(matchRef, (cur) => {
         if (!cur) return cur;
-        if (cur.status !== ONLINE_MATCH_STATUS.MATCH_OVER && cur.status !== ONLINE_MATCH_STATUS.ABANDONED) {
+        if (
+          cur.status !== ONLINE_MATCH_STATUS.MATCH_OVER &&
+          cur.status !== ONLINE_MATCH_STATUS.ABANDONED &&
+          cur.status !== ONLINE_MATCH_STATUS.CLOSED
+        ) {
           return cur;
         }
         if (cur.rematchRequests?.player1 !== true || cur.rematchRequests?.player2 !== true) {
           return cur;
         }
 
-        const now = Date.now();
-        const starter = this.rules.firstRoundStarter;
+        const modeRules = getRulesForGameMode(cur.gameMode);
+        const now = this.getServerNow();
+        const turnMs = cur.turnDurationMs || this.turnDurationMs;
+        const starter = modeRules.firstRoundStarter;
         const nextEvtSeq = (cur.lastEvent?.seq || 0) + 1;
 
         return {
@@ -914,6 +1349,7 @@ export class OnlineMatchManager {
           turnNumber: 1,
           actionSeq: 0,
           currentTurnKey: 'a0',
+          turnDeadline: now + turnMs,
           roundStarter: starter,
           activeTurn: starter,
           roundWinner: 'none',
@@ -924,18 +1360,19 @@ export class OnlineMatchManager {
           stagedActions: { player1: 'NONE', player2: 'NONE' },
           turnActions: null,
           rematchRequests: { player1: false, player2: false },
+          endMatchRequests: { player1: false, player2: false },
           players: {
             player1: {
               ...cur.players.player1,
-              health: this.rules.startingHealth,
-              ammo: this.rules.startingAmmo,
+              health: modeRules.startingHealth,
+              ammo: modeRules.startingAmmo,
               isDefending: false,
               currentAction: 'NONE',
             },
             player2: {
               ...cur.players.player2,
-              health: this.rules.startingHealth,
-              ammo: this.rules.startingAmmo,
+              health: modeRules.startingHealth,
+              ammo: modeRules.startingAmmo,
               isDefending: false,
               currentAction: 'NONE',
             },
@@ -953,6 +1390,7 @@ export class OnlineMatchManager {
             roundWinner: 'none',
             matchWinner: 'none',
             nextTurn: starter,
+            autoRandom: false,
           },
         };
       });
@@ -979,12 +1417,13 @@ export class OnlineMatchManager {
       this._clearArenaGestures();
       this.showRoundOverlay = false;
       this.isTransitionLocked = false;
+      this._isPlayingActionAnim = false;
       this._syncCharactersForTurn(match);
       return;
     }
 
     if (event.type === 'TURN_RESOLVED') {
-      // Reveal BOTH players' confirmed hand gestures simultaneously!
+      // 1. Reveal BOTH players' confirmed hand gestures simultaneously!
       const p1Def = getCombatActionDef(event.p1Action);
       const p2Def = getCombatActionDef(event.p2Action);
       if (p1Def) {
@@ -997,11 +1436,38 @@ export class OnlineMatchManager {
       }
       this.audio?.playSfx('uiStart');
 
+      // 2. Play synchronized Character Action Animations (SHOOT / RELOAD / DEFEND / WAIT -> IDLE)!
+      const game = this.getGame();
+      this._isPlayingActionAnim = true;
+      const endsRoundOrMatch =
+        match.status === ONLINE_MATCH_STATUS.ROUND_OVER ||
+        match.status === ONLINE_MATCH_STATUS.MATCH_OVER;
+
+      if (game?.playActionAnimations) {
+        game.playActionAnimations({
+          p1Action: event.p1Action,
+          p2Action: event.p2Action,
+          durationMs: ACTION_ANIM_DURATION_MS,
+          returnToIdle: !endsRoundOrMatch,
+          onComplete: () => {
+            this._isPlayingActionAnim = false;
+            if (this.isActive && this.matchData?.status === ONLINE_MATCH_STATUS.ACTIVE) {
+              this._syncCharactersForTurn(this.matchData);
+            }
+          },
+        });
+      } else {
+        this._isPlayingActionAnim = false;
+      }
+
       if (match.status === ONLINE_MATCH_STATUS.ROUND_OVER) {
         this._clearAllTimers();
         this.isTransitionLocked = true;
         this.showRoundOverlay = false;
-        this._playVictoryDefeatAnimations(match.roundWinner);
+        this._schedule(() => {
+          this._isPlayingActionAnim = false;
+          this._playVictoryDefeatAnimations(match.roundWinner);
+        }, 420);
         this._schedule(() => {
           if (!this.isActive || this.matchData?.status !== ONLINE_MATCH_STATUS.ROUND_OVER) return;
           this.isTransitionLocked = false;
@@ -1009,35 +1475,52 @@ export class OnlineMatchManager {
           this._emit(this.lastEvent);
         }, ROUND_OVERLAY_DELAY_MS);
       } else if (match.status === ONLINE_MATCH_STATUS.MATCH_OVER) {
-        this._enterOnlineMatchOver(match);
+        this._enterOnlineMatchOver(match, { delayAnimMs: 420 });
       }
       return;
     }
 
-    if (event.type === 'OPPONENT_FORFEIT' || match.status === ONLINE_MATCH_STATUS.ABANDONED) {
-      this._enterOnlineMatchOver(match);
+    if (
+      event.type === 'MATCH_ABANDONED' ||
+      event.type === 'MATCH_ENDED_MUTUAL' ||
+      match.status === ONLINE_MATCH_STATUS.ABANDONED ||
+      match.status === ONLINE_MATCH_STATUS.CLOSED
+    ) {
+      this._enterOnlineMatchOver(match, { delayAnimMs: 0, immediateResult: true });
     }
   }
 
-  _enterOnlineMatchOver(match) {
+  _enterOnlineMatchOver(match, { delayAnimMs = 0, immediateResult = false } = {}) {
     this._clearAllTimers();
     this.matchEndedAt = Date.now();
-    this.isTransitionLocked = true;
+    this.isTransitionLocked = !immediateResult;
     this.showRoundOverlay = false;
-    this._playVictoryDefeatAnimations(match.matchWinner);
 
+    if (match.matchWinner && match.matchWinner !== 'none') {
+      if (delayAnimMs > 0) {
+        this._schedule(() => {
+          this._isPlayingActionAnim = false;
+          this._playVictoryDefeatAnimations(match.matchWinner);
+        }, delayAnimMs);
+      } else {
+        this._playVictoryDefeatAnimations(match.matchWinner);
+      }
+    }
+
+    const delay = immediateResult ? 250 : MATCH_RESULT_DELAY_MS;
     this._schedule(() => {
       if (!this.isActive) return;
       if (
         this.matchData?.status !== ONLINE_MATCH_STATUS.MATCH_OVER &&
-        this.matchData?.status !== ONLINE_MATCH_STATUS.ABANDONED
+        this.matchData?.status !== ONLINE_MATCH_STATUS.ABANDONED &&
+        this.matchData?.status !== ONLINE_MATCH_STATUS.CLOSED
       ) {
         return;
       }
       this.isTransitionLocked = false;
       this.navigation.goTo('match-result');
       this._emit(this.lastEvent);
-    }, MATCH_RESULT_DELAY_MS);
+    }, delay);
   }
 
   _playVictoryDefeatAnimations(winnerSlot) {
@@ -1060,14 +1543,11 @@ export class OnlineMatchManager {
     const waiting = getOpponentSlot(active);
     game.setActiveTurn(active);
     game.setCharacterState(active, CHARACTER_STATES.READY);
-    game.setCharacterState(
-      waiting,
-      match.players?.[waiting]?.isDefending ? CHARACTER_STATES.READY : CHARACTER_STATES.IDLE
-    );
+    game.setCharacterState(waiting, CHARACTER_STATES.IDLE);
   }
 
   // -------------------------------------------------------------------------
-  // Disconnect / Reconnect Presence Helpers
+  // Disconnect Presence & Synchronized 20s Turn Timer Ticker
   // -------------------------------------------------------------------------
 
   async _registerDisconnectHandler(matchId, role, ctx) {
@@ -1100,27 +1580,78 @@ export class OnlineMatchManager {
         connected: true,
         disconnectedAt: 0,
       });
+      // Re-alert if it is still local player's turn after reconnecting!
+      this.turnAlert?.resetSession();
     } catch {
       // Listener will report latest match status cleanly
     }
   }
 
-  _startGraceTicker() {
-    this._stopGraceTicker();
-    this._graceTicker = setInterval(() => {
+  _startMatchTicker() {
+    this._stopMatchTicker();
+    this._matchTicker = setInterval(() => {
       if (!this.isActive || !this.matchData) return;
-      const opponentRole = getOpponentSlot(this.localRole);
-      const opp = this.matchData.players?.[opponentRole];
-      if (opp && !opp.connected) {
-        this._emit(this.lastEvent);
+      const match = this.matchData;
+      const now = this.getServerNow();
+
+      // 1. Check 20-second turn deadline -> automatic valid random action ONCE per turn!
+      if (match.status === ONLINE_MATCH_STATUS.ACTIVE && typeof match.turnDeadline === 'number') {
+        const isMyTurn = match.activeTurn === this.localRole;
+        const activePlayerConnected = Boolean(match.players?.[match.activeTurn]?.connected);
+        const fbConnected = this.firebase.getStatusSnapshot().status === CONNECTION_STATES.CONNECTED;
+        const turnKey = match.currentTurnKey;
+
+        if (
+          isMyTurn &&
+          activePlayerConnected &&
+          fbConnected &&
+          now >= match.turnDeadline &&
+          this._submittingSeq !== match.actionSeq &&
+          !this._autoSubmittedKeys.has(turnKey) &&
+          !match.turnActions?.[turnKey]
+        ) {
+          this._autoSubmittedKeys.add(turnKey);
+          const randomAction = this.pickValidRandomAction(this.localRole);
+          if (randomAction) {
+            this.confirmAction(this.localRole, {
+              overrideAction: randomAction,
+              autoRandom: true,
+            }).catch(() => {});
+          }
+        }
       }
-    }, 1000);
+
+      // 2. Check reconnect timeout for disconnected opponent -> mark ABANDONED (NO winner awarded!)
+      if (
+        match.status === ONLINE_MATCH_STATUS.ACTIVE ||
+        match.status === ONLINE_MATCH_STATUS.ROUND_OVER
+      ) {
+        const oppRole = getOpponentSlot(this.localRole);
+        const opp = match.players?.[oppRole];
+        if (
+          opp &&
+          !opp.connected &&
+          opp.disconnectedAt > 0 &&
+          now - opp.disconnectedAt >= this.reconnectTimeoutMs &&
+          this._resolvingTurnKey !== 'ABANDON'
+        ) {
+          this._resolvingTurnKey = 'ABANDON';
+          this.markMatchAbandoned().finally(() => {
+            if (this._resolvingTurnKey === 'ABANDON') {
+              this._resolvingTurnKey = null;
+            }
+          });
+        }
+      }
+
+      this._emit(this.lastEvent);
+    }, 250);
   }
 
-  _stopGraceTicker() {
-    if (this._graceTicker) {
-      clearInterval(this._graceTicker);
-      this._graceTicker = null;
+  _stopMatchTicker() {
+    if (this._matchTicker) {
+      clearInterval(this._matchTicker);
+      this._matchTicker = null;
     }
   }
 
@@ -1128,24 +1659,28 @@ export class OnlineMatchManager {
   // Snapshot Adapters (Reuses CombatUI & UIController cleanly!)
   // -------------------------------------------------------------------------
 
-  _dbMatchToCombatState(match) {
+  _dbMatchToCombatState(match, rulesOverride = null) {
+    const activeRules = rulesOverride || getRulesForGameMode(match.gameMode);
     const p1 = match.players.player1;
     const p2 = match.players.player2;
     return {
       phase: dbStatusToCombatPhase(match.status),
+      gameMode: activeRules.gameMode,
       roundNumber: match.roundNumber,
       turnNumber: match.turnNumber,
-      bestOfRounds: this.rules.bestOfRounds,
-      winsRequired: this.rules.winsRequired,
+      bestOfRounds: activeRules.bestOfRounds,
+      winsRequired: activeRules.winsRequired,
       roundStarter: match.roundStarter,
       activeTurn: match.activeTurn,
       stagedActions: {
-        player1: match.stagedActions?.player1 && match.stagedActions.player1 !== 'NONE'
-          ? match.stagedActions.player1
-          : null,
-        player2: match.stagedActions?.player2 && match.stagedActions.player2 !== 'NONE'
-          ? match.stagedActions.player2
-          : null,
+        player1:
+          match.stagedActions?.player1 && match.stagedActions.player1 !== 'NONE'
+            ? match.stagedActions.player1
+            : null,
+        player2:
+          match.stagedActions?.player2 && match.stagedActions.player2 !== 'NONE'
+            ? match.stagedActions.player2
+            : null,
       },
       roundWinner: match.roundWinner === 'none' ? null : match.roundWinner,
       matchWinner: match.matchWinner === 'none' ? null : match.matchWinner,
@@ -1199,12 +1734,10 @@ export class OnlineMatchManager {
       roundWinner: raw.roundWinner === 'none' ? null : raw.roundWinner,
       matchWinner: raw.matchWinner === 'none' ? null : raw.matchWinner,
       nextTurn: raw.nextTurn === 'none' ? null : raw.nextTurn,
+      autoRandom: Boolean(raw.autoRandom),
     };
   }
 
-  /**
-   * CombatUI-compatible snapshot.
-   */
   getSnapshot() {
     if (!this.matchData) return null;
     const combat = this._dbMatchToCombatState(this.matchData);
@@ -1217,7 +1750,6 @@ export class OnlineMatchManager {
       pendingAction: this.pendingAction,
       lastEvent: this.lastEvent,
       rules: this.rules,
-      // Extra online metadata consumed by CombatUI & Arena HUD
       online: this.getOnlineMeta(),
     };
   }
@@ -1230,22 +1762,29 @@ export class OnlineMatchManager {
     const opponentRole = getOpponentSlot(this.localRole);
     const me = this.matchData.players?.[this.localRole];
     const opp = this.matchData.players?.[opponentRole];
+    const now = this.getServerNow();
+
     const oppDisconnected = Boolean(opp && !opp.connected);
     const elapsedDisconnectedMs =
-      oppDisconnected && opp.disconnectedAt > 0 ? Math.max(0, Date.now() - opp.disconnectedAt) : 0;
-    const graceRemainingSec = oppDisconnected
-      ? Math.max(0, Math.ceil((this.disconnectGraceMs - elapsedDisconnectedMs) / 1000))
+      oppDisconnected && opp.disconnectedAt > 0 ? Math.max(0, now - opp.disconnectedAt) : 0;
+    const reconnectTimeoutRemainingSec = oppDisconnected
+      ? Math.max(0, Math.ceil((this.reconnectTimeoutMs - elapsedDisconnectedMs) / 1000))
       : 0;
-    const canClaimForfeit =
-      oppDisconnected &&
-      graceRemainingSec === 0 &&
-      this.matchData.status !== ONLINE_MATCH_STATUS.MATCH_OVER &&
-      this.matchData.status !== ONLINE_MATCH_STATUS.ABANDONED;
+
+    const activePlayerConnected = Boolean(this.matchData.players?.[this.matchData.activeTurn]?.connected);
+    const rawRemainingMs =
+      typeof this.matchData.turnDeadline === 'number'
+        ? Math.max(0, this.matchData.turnDeadline - now)
+        : 0;
+    const turnRemainingSec = Math.ceil(rawRemainingMs / 1000);
+    const isTimerExpired =
+      this.matchData.status === ONLINE_MATCH_STATUS.ACTIVE && rawRemainingMs <= 0;
 
     return {
       isOnline: true,
       matchId: this.matchId,
       roomCode: this.roomCode,
+      gameMode: this.gameMode,
       localRole: this.localRole,
       isHost: this.localRole === 'player1',
       isMyTurn:
@@ -1257,31 +1796,41 @@ export class OnlineMatchManager {
       p2Name: this.matchData.players.player2.displayName,
       localConnected: Boolean(me?.connected && fbSnap.status === CONNECTION_STATES.CONNECTED),
       opponentConnected: Boolean(opp?.connected),
-      graceRemainingSec,
-      canClaimForfeit,
+      reconnectTimeoutRemainingSec,
+      turnDeadline: this.matchData.turnDeadline,
+      turnDurationSec: Math.round((this.matchData.turnDurationMs || this.turnDurationMs) / 1000),
+      turnRemainingSec,
+      isTimerPaused: !activePlayerConnected,
+      isTimerExpired,
       status: this.matchData.status,
       abandoned: this.matchData.status === ONLINE_MATCH_STATUS.ABANDONED,
+      closedMutual: this.matchData.status === ONLINE_MATCH_STATUS.CLOSED,
       rematchRequests: {
         player1: Boolean(this.matchData.rematchRequests?.player1),
         player2: Boolean(this.matchData.rematchRequests?.player2),
       },
       localRequestedRematch: Boolean(this.matchData.rematchRequests?.[this.localRole]),
       opponentRequestedRematch: Boolean(this.matchData.rematchRequests?.[opponentRole]),
+      localRequestedEnd: Boolean(this.matchData.endMatchRequests?.[this.localRole]),
+      opponentRequestedEnd: Boolean(this.matchData.endMatchRequests?.[opponentRole]),
     };
   }
 
   getFlowSnapshot() {
     const combatSnap = this.getSnapshot();
     if (!combatSnap) return null;
-    const flowState =
+    const isTerminal =
       this.matchData.status === ONLINE_MATCH_STATUS.MATCH_OVER ||
-      this.matchData.status === ONLINE_MATCH_STATUS.ABANDONED
-        ? this.navigation.currentScreen === 'match-result'
-          ? 'MATCH_RESULT'
-          : 'ROUND_TRANSITION'
-        : this.matchData.status === ONLINE_MATCH_STATUS.ROUND_OVER
-          ? 'ROUND_TRANSITION'
-          : 'PLAYER_TURN';
+      this.matchData.status === ONLINE_MATCH_STATUS.ABANDONED ||
+      this.matchData.status === ONLINE_MATCH_STATUS.CLOSED;
+
+    const flowState = isTerminal
+      ? this.navigation.currentScreen === 'match-result'
+        ? 'MATCH_RESULT'
+        : 'ROUND_TRANSITION'
+      : this.matchData.status === ONLINE_MATCH_STATUS.ROUND_OVER
+        ? 'ROUND_TRANSITION'
+        : 'PLAYER_TURN';
 
     const end = this.matchEndedAt || Date.now();
     return {

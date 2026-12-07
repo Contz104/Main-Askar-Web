@@ -29,11 +29,44 @@ export const COMBAT_PHASES = Object.freeze({
   MATCH_OVER: 'MATCH_OVER',
 });
 
+export const GAME_MODES = Object.freeze({
+  BEST_OF_3: 'BEST_OF_3',
+  REAL_LIFE: 'REAL_LIFE',
+});
+
+export const GAME_MODE_CONFIGS = Object.freeze({
+  [GAME_MODES.BEST_OF_3]: Object.freeze({
+    id: GAME_MODES.BEST_OF_3,
+    startingHealth: 3,
+    maxHealth: 3,
+    startingAmmo: 1,
+    maxAmmo: 6,
+    bestOfRounds: 3,
+    winsRequired: 2,
+    labelKey: 'mode.bo3Title',
+    descKey: 'mode.bo3Desc',
+    badgeKey: 'mode.bo3Badge',
+  }),
+  [GAME_MODES.REAL_LIFE]: Object.freeze({
+    id: GAME_MODES.REAL_LIFE,
+    startingHealth: 1,
+    maxHealth: 1,
+    startingAmmo: 0,
+    maxAmmo: 6,
+    bestOfRounds: 1,
+    winsRequired: 1,
+    labelKey: 'mode.realLifeTitle',
+    descKey: 'mode.realLifeDesc',
+    badgeKey: 'mode.realLifeBadge',
+  }),
+});
+
 /**
- * Centralized, configurable combat balance and Best-of-3 match rules.
+ * Centralized, configurable combat balance and default Best-of-3 match rules.
  */
 export const COMBAT_RULES = Object.freeze({
   provisional: true,
+  gameMode: GAME_MODES.BEST_OF_3,
   startingHealth: 3,
   maxHealth: 3,
   startingAmmo: 1,
@@ -51,7 +84,26 @@ export const COMBAT_RULES = Object.freeze({
   winsRequired: 2,
   firstRoundStarter: 'player1',
   alternateRoundStarter: true,
+  turnDurationMs: 20000,
 });
+
+export function getGameModeConfig(modeId) {
+  return GAME_MODE_CONFIGS[modeId] || GAME_MODE_CONFIGS[GAME_MODES.BEST_OF_3];
+}
+
+export function getRulesForGameMode(modeId = GAME_MODES.BEST_OF_3) {
+  const modeCfg = getGameModeConfig(modeId);
+  return Object.freeze({
+    ...COMBAT_RULES,
+    gameMode: modeCfg.id,
+    startingHealth: modeCfg.startingHealth,
+    maxHealth: modeCfg.maxHealth,
+    startingAmmo: modeCfg.startingAmmo,
+    maxAmmo: modeCfg.maxAmmo,
+    bestOfRounds: modeCfg.bestOfRounds,
+    winsRequired: modeCfg.winsRequired,
+  });
+}
 
 /**
  * Metadata mapping each provisional combat action to its existing Phase 4

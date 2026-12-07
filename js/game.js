@@ -6,9 +6,9 @@
  * Phase 3 Scope: Character sprite & animation system ONLY (no combat/multiplayer yet).
  */
 
-import { GAME_CONFIG } from './config.js';
-import { Character } from './character.js';
-import { Renderer } from './renderer.js';
+import { GAME_CONFIG } from './config.js?v=0.9.5';
+import { Character } from './character.js?v=0.9.5';
+import { Renderer } from './renderer.js?v=0.9.5';
 
 export class Game {
   /**
@@ -57,6 +57,7 @@ export class Game {
     this.rafId = null;
     this.lastTimestamp = 0;
     this.elapsedMs = 0;
+    this._actionAnimTimer = null;
 
     this._boundLoop = this._loop.bind(this);
     this._boundResize = this.handleResize.bind(this);
@@ -117,10 +118,16 @@ export class Game {
 
   /**
    * Switch animation state for 'player1', 'player2', or 'both'.
-   * Non-looping states (VICTORY, DEFEAT) force restart so re-triggering replays cleanly.
+   * Non-looping states force restart so re-triggering replays cleanly.
    */
   setCharacterState(target, state) {
-    const forceRestart = state === 'VICTORY' || state === 'DEFEAT';
+    const forceRestart =
+      state === 'VICTORY' ||
+      state === 'DEFEAT' ||
+      state === 'SHOOT' ||
+      state === 'RELOAD' ||
+      state === 'DEFEND' ||
+      state === 'WAIT';
     const targets =
       target === 'player1'
         ? [this.player1]
@@ -132,6 +139,37 @@ export class Game {
       c.setState(state, { forceRestart });
     }
     this.renderOnce();
+  }
+
+  /**
+   * Phase 9.5: Play synchronized combat action animations (SHOOT, RELOAD, DEFEND, WAIT)
+   * on Player 1 and Player 2, then automatically return both characters to IDLE.
+   */
+  playActionAnimations({ p1Action, p2Action, durationMs = 780, returnToIdle = true, onComplete = null }) {
+    if (this._actionAnimTimer) {
+      clearTimeout(this._actionAnimTimer);
+      this._actionAnimTimer = null;
+    }
+
+    if (p1Action) {
+      this.player1.playActionAnimation(p1Action, durationMs);
+    }
+    if (p2Action) {
+      this.player2.playActionAnimation(p2Action, durationMs);
+    }
+    this.renderOnce();
+
+    this._actionAnimTimer = setTimeout(() => {
+      this._actionAnimTimer = null;
+      this.player1.clearActionEffect();
+      this.player2.clearActionEffect();
+      if (returnToIdle) {
+        this.player1.setState('IDLE');
+        this.player2.setState('IDLE');
+        this.renderOnce();
+      }
+      onComplete?.();
+    }, durationMs);
   }
 
   getCharacter(slotId) {

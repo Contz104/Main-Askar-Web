@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.9.0">
+  <link rel="stylesheet" href="./css/style.css?v=0.9.5">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -91,12 +91,12 @@
         </nav>
 
         <footer class="menu-footer">
-          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 9 • ONLINE 1v1 MATCH</span>
+          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 9.5 • MODES &amp; RECONNECT</span>
           <span id="menu-conn-pill" class="conn-pill is-disconnected" role="status" aria-live="polite">
             <span class="conn-dot" aria-hidden="true"></span>
             <span id="menu-conn-label">DISCONNECTED</span>
           </span>
-          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.9.0</span>
+          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.9.5</span>
         </footer>
       </div>
     </main>
@@ -136,6 +136,23 @@
             </button>
           </div>
 
+          <!-- Phase 9.5: Active Match Reconnect Banner (shown automatically if saved match is active) -->
+          <div id="reconnect-match-banner" class="reconnect-banner" role="status" aria-live="polite" hidden>
+            <div class="reconnect-banner-text">
+              <span class="badge-gold" data-i18n="reconnect.badge">ACTIVE MATCH FOUND</span>
+              <p id="reconnect-match-detail">Room ------ is still active. Reconnect now?</p>
+            </div>
+            <div class="reconnect-banner-actions">
+              <button type="button" id="btn-reconnect-match" class="arcade-btn arcade-btn-small arcade-btn-primary">
+                <span class="btn-arrow" aria-hidden="true">▶</span>
+                <span data-i18n="reconnect.rejoinBtn">RECONNECT MATCH</span>
+              </button>
+              <button type="button" id="btn-dismiss-reconnect" class="arcade-btn arcade-btn-xs" data-i18n="reconnect.dismissBtn">
+                DISMISS
+              </button>
+            </div>
+          </div>
+
           <!-- Dedicated Multiplayer Mode Menu -->
           <div class="online-actions-grid">
             <button type="button" class="mode-card-btn" data-action="navigate" data-target="create-room">
@@ -157,14 +174,22 @@
             </button>
           </div>
 
-          <!-- Local 1v1 Match Entry (Phase 6 Complete Playable Local Match) -->
+          <!-- Local 1v1 Match Entry (Preserved Playable Local Match + Phase 9.5 Mode Toggle) -->
           <div class="arena-launch-card">
             <div class="arena-launch-text">
               <span class="badge-green" data-i18n="online.arenaTag">PLAYABLE NOW • LOCAL 1v1</span>
               <h3 data-i18n="online.arenaTitle">LOCAL MATCH (1v1)</h3>
               <p data-i18n="online.arenaDesc">
-                Play a complete Best-of-3 local 1v1 duel on the same device with animated fighters, hand gestures, and turn-based combat.
+                Play a complete local 1v1 duel on the same device with animated fighters, hand gestures, and turn-based combat.
               </p>
+              <div class="local-mode-row" role="group" aria-label="Local game mode">
+                <button type="button" class="arcade-btn arcade-btn-xs local-mode-btn is-selected" data-local-mode="BEST_OF_3" aria-pressed="true" data-i18n="mode.bo3Short">
+                  BEST OF 3
+                </button>
+                <button type="button" class="arcade-btn arcade-btn-xs local-mode-btn" data-local-mode="REAL_LIFE" aria-pressed="false" data-i18n="mode.realLifeShort">
+                  REAL LIFE (1 HP)
+                </button>
+              </div>
             </div>
             <button type="button" class="arcade-btn arcade-btn-primary" data-action="open-arena">
               <span class="btn-arrow" aria-hidden="true">▶</span>
@@ -215,6 +240,22 @@
                 data-i18n-placeholder="lobby.callsignPlaceholder"
                 placeholder="E.G. KAPTEN MERAH"
               >
+
+              <!-- Phase 9.5 Game Mode Selection -->
+              <span class="input-label" data-i18n="mode.selectLabel">SELECT GAME MODE</span>
+              <div id="create-mode-grid" class="mode-select-grid" role="radiogroup" aria-label="Game Mode">
+                <button type="button" class="mode-select-card is-selected" data-game-mode="BEST_OF_3" aria-checked="true" role="radio">
+                  <span class="mode-select-badge" data-i18n="mode.bo3Badge">3 HP • 1 AMMO • BO3</span>
+                  <strong data-i18n="mode.bo3Title">BEST OF 3</strong>
+                  <small data-i18n="mode.bo3Desc">Classic 3 HP rounds. First player to win 2 rounds wins the match.</small>
+                </button>
+                <button type="button" class="mode-select-card" data-game-mode="REAL_LIFE" aria-checked="false" role="radio">
+                  <span class="mode-select-badge is-intense" data-i18n="mode.realLifeBadge">1 HP • 0 AMMO • 1-HIT KO</span>
+                  <strong data-i18n="mode.realLifeTitle">REAL LIFE MODE</strong>
+                  <small data-i18n="mode.realLifeDesc">Start with 1 HP and 0 ammo. Reload first — one clean hit wins immediately!</small>
+                </button>
+              </div>
+
               <button type="submit" id="btn-create-room-submit" class="arcade-btn arcade-btn-primary">
                 <span class="btn-arrow" aria-hidden="true">▶</span>
                 <span id="create-room-btn-label" data-i18n="createRoom.createBtn">CREATE PRIVATE ROOM</span>
@@ -301,11 +342,12 @@
         </header>
 
         <div class="subscreen-body lobby-body">
-          <!-- Room Code & Live Connection Bar -->
+          <!-- Room Code, Selected Game Mode & Live Connection Bar -->
           <div class="lobby-code-card">
             <div class="lobby-code-block">
               <span class="preview-label" data-i18n="lobby.roomCodeLabel">ROOM CODE</span>
               <strong id="lobby-room-code" class="lobby-code-value">------</strong>
+              <span id="lobby-mode-badge" class="lobby-mode-badge">BEST OF 3 • 3 HP • 1 AMMO</span>
             </div>
             <div class="lobby-code-actions">
               <button type="button" id="btn-lobby-copy-code" class="arcade-btn arcade-btn-xs" data-i18n="lobby.copyBtn">
@@ -543,6 +585,25 @@
               </div>
             </div>
 
+            <!-- 3B. Turn Voice Alert Language (Phase 9.5) -->
+            <div class="setting-row">
+              <div class="setting-info">
+                <strong data-i18n="settings.alertLangLabel">TURN VOICE ALERT</strong>
+                <small data-i18n="settings.alertLangDesc">Spoken alert when your online turn starts ("Your Turn!" / "Giliran Awak!").</small>
+              </div>
+              <div class="lang-toggle-group" role="group" aria-label="Turn alert voice language">
+                <button type="button" class="arcade-btn arcade-btn-xs alert-lang-btn is-selected" data-alert-lang="en" aria-pressed="true">
+                  EN
+                </button>
+                <button type="button" class="arcade-btn arcade-btn-xs alert-lang-btn" data-alert-lang="ms" aria-pressed="false">
+                  BM
+                </button>
+                <button type="button" id="btn-test-turn-alert" class="arcade-btn arcade-btn-xs" data-i18n="settings.testVoiceBtn">
+                  TEST
+                </button>
+              </div>
+            </div>
+
             <!-- 4. Fullscreen Toggle (where supported) -->
             <div class="setting-row">
               <div class="setting-info">
@@ -604,7 +665,7 @@
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelVersion">VERSION</dt>
-              <dd data-i18n="about.valVersion">0.9.0</dd>
+              <dd data-i18n="about.valVersion">0.9.5</dd>
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelGenre">GENRE</dt>
@@ -624,17 +685,19 @@
          ========================================================= -->
     <section id="screen-arena" class="screen screen-arena" aria-label="Game Arena Prototype" aria-hidden="true">
       <div class="arena-shell">
-        <!-- Phase 9: Online Match Connection & Reconnect Status Bar (Hidden in Local 1v1) -->
+        <!-- Phase 9.5: Online Match Connection, Mode, 20s Turn Timer & Mutual End Match Bar -->
         <div id="arena-online-bar" class="arena-online-bar" role="status" aria-live="polite" hidden>
           <div class="arena-online-info">
             <span id="arena-online-room" class="arena-online-tag">ONLINE 1v1</span>
+            <span id="arena-online-mode" class="arena-online-role">BEST OF 3</span>
             <span id="arena-online-role" class="arena-online-role">YOU: P1</span>
             <span id="arena-online-conn" class="arena-online-conn is-online">CONNECTED</span>
           </div>
           <div class="arena-online-right">
+            <span id="arena-turn-timer" class="turn-timer-pill" aria-live="off">⏱ 20s</span>
             <span id="arena-opponent-status" class="arena-opponent-status is-online">OPPONENT ONLINE</span>
-            <button type="button" id="btn-claim-forfeit" class="arcade-btn arcade-btn-xs arcade-btn-primary" hidden>
-              CLAIM VICTORY
+            <button type="button" id="btn-end-match" class="arcade-btn arcade-btn-xs" data-i18n="onlineMatch.endMatchBtn">
+              END MATCH
             </button>
           </div>
         </div>
@@ -854,6 +917,6 @@
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.9.0"></script>
+  <script type="module" src="./js/main.js?v=0.9.5"></script>
 </body>
 </html>

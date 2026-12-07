@@ -250,6 +250,12 @@ export class CombatUI {
 
   _formatCombatMessage(snap, event) {
     const lang = this.lang;
+    if (event?.type === 'MATCH_ABANDONED') {
+      return t(lang, 'onlineMatch.abandonedSub');
+    }
+    if (event?.type === 'MATCH_ENDED_MUTUAL') {
+      return t(lang, 'onlineMatch.closedMutualSub');
+    }
     if (event?.type === 'OPPONENT_FORFEIT') {
       return t(lang, 'onlineMatch.forfeitWin', {
         winner: this._getPlayerName(event.matchWinner || event.actor, snap),
@@ -315,65 +321,88 @@ export class CombatUI {
     }
 
     if (event.type === 'ACTION_LOCKED') {
-      return t(lang, 'combat.msgActionLocked', {
-        actor: actorName,
-        next: this._getPlayerName(event.nextTurn),
-      });
+      const prefix = event.autoRandom ? t(lang, 'onlineMatch.autoActionPrefix') : '';
+      return (
+        prefix +
+        t(lang, 'combat.msgActionLocked', {
+          actor: actorName,
+          next: this._getPlayerName(event.nextTurn, snap),
+        })
+      );
     }
 
     if (event.type === 'TURN_RESOLVED' || event.type === 'ACTION_RESOLVED') {
+      const prefix = event.autoRandom ? t(lang, 'onlineMatch.autoActionPrefix') : '';
       if (event.matchWinner) {
-        return t(lang, 'combat.msgMatchWin', {
-          winner: this._getPlayerName(event.matchWinner),
-          p1: snap.scores.player1,
-          p2: snap.scores.player2,
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgMatchWin', {
+            winner: this._getPlayerName(event.matchWinner, snap),
+            p1: snap.scores.player1,
+            p2: snap.scores.player2,
+          })
+        );
       }
       if (event.roundWinner === 'draw' || event.outcome === 'DOUBLE_KO') {
-        return t(lang, 'combat.msgDoubleKo', { round: event.roundNumber });
+        return prefix + t(lang, 'combat.msgDoubleKo', { round: event.roundNumber });
       }
       if (event.roundWinner) {
-        return t(lang, 'combat.msgRoundWin', {
-          winner: this._getPlayerName(event.roundWinner),
-          round: event.roundNumber,
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgRoundWin', {
+            winner: this._getPlayerName(event.roundWinner, snap),
+            round: event.roundNumber,
+          })
+        );
       }
       if (event.outcome === 'SHOT_CLASH') {
-        return t(lang, 'combat.msgShotClash');
+        return prefix + t(lang, 'combat.msgShotClash');
       }
       if (event.outcome === 'DOUBLE_HIT') {
-        return t(lang, 'combat.msgDoubleHit', { dmg: event.damageDealt });
+        return prefix + t(lang, 'combat.msgDoubleHit', { dmg: event.damageDealt });
       }
       if (event.outcome === 'SHOT_HIT') {
         const targetAct = event.target === 'player1' ? event.p1Action : event.p2Action;
-        return t(lang, 'combat.msgShotHitSimultaneous', {
-          actor: actorName,
-          target: targetName,
-          targetAction: this._getActionName(targetAct),
-          dmg: event.damageDealt,
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgShotHitSimultaneous', {
+            actor: actorName,
+            target: targetName,
+            targetAction: this._getActionName(targetAct),
+            dmg: event.damageDealt,
+          })
+        );
       }
       if (event.outcome === 'SHOT_BLOCKED') {
-        return t(lang, 'combat.msgShotBlocked', {
-          actor: actorName,
-          target: targetName,
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgShotBlocked', {
+            actor: actorName,
+            target: targetName,
+          })
+        );
       }
       if (event.outcome === 'SHOT_REDUCED') {
-        return t(lang, 'combat.msgShotReduced', {
-          actor: actorName,
-          target: targetName,
-          dmg: event.damageDealt,
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgShotReduced', {
+            actor: actorName,
+            target: targetName,
+            dmg: event.damageDealt,
+          })
+        );
       }
       if (event.outcome === 'BOTH_RELOADED') {
-        return t(lang, 'combat.msgBothReloaded');
+        return prefix + t(lang, 'combat.msgBothReloaded');
       }
       if (event.p1Action && event.p2Action) {
-        return t(lang, 'combat.msgSimultaneousNoDmg', {
-          p1Action: this._getActionName(event.p1Action),
-          p2Action: this._getActionName(event.p2Action),
-        });
+        return (
+          prefix +
+          t(lang, 'combat.msgSimultaneousNoDmg', {
+            p1Action: this._getActionName(event.p1Action),
+            p2Action: this._getActionName(event.p2Action),
+          })
+        );
       }
     }
 
@@ -387,6 +416,7 @@ export class CombatUI {
     if (!container) return;
     const hearts = container.querySelectorAll('.hud-heart-icon');
     hearts.forEach((img, index) => {
+      img.hidden = index >= maxHealth;
       const filled = index < health;
       img.classList.toggle('is-empty', !filled);
       img.setAttribute('aria-hidden', 'true');
@@ -429,10 +459,13 @@ export class CombatUI {
     this.hud.p2Card?.classList.toggle('is-defeated', p2.isDefeated);
 
     if (this.hud.roundBadge) {
-      this.hud.roundBadge.textContent = t(lang, 'combat.roundBadge', {
-        round: snap.roundNumber,
-        bo: snap.bestOfRounds,
-      });
+      const isRealLife = snap.rules?.gameMode === 'REAL_LIFE';
+      this.hud.roundBadge.textContent = isRealLife
+        ? t(lang, 'mode.realLifeHud')
+        : t(lang, 'combat.roundBadge', {
+            round: snap.roundNumber,
+            bo: snap.bestOfRounds,
+          });
     }
     if (this.hud.scoreBadge) {
       this.hud.scoreBadge.textContent = `${snap.scores.player1} - ${snap.scores.player2}`;

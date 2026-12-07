@@ -11,6 +11,7 @@
 
 import { DB_PATHS } from './firebase-config.js';
 import { CONNECTION_STATES } from './firebase.js';
+import { GAME_MODES } from './combat-config.js';
 
 export const ROOM_STATUSES = Object.freeze({
   WAITING: 'WAITING',
@@ -103,13 +104,16 @@ export class RoomManager {
   }
 
   /**
-   * Create a new private online room with a unique room code.
+   * Create a new private online room with a unique room code and immutable gameMode.
    * Assigns creator as Host & Player 1 with initial status WAITING.
    */
-  async createRoom({ displayName = null } = {}) {
+  async createRoom({ displayName = null, gameMode = GAME_MODES.BEST_OF_3 } = {}) {
     if (this.isBusy) {
       return { ok: false, code: 'BUSY', message: 'A room action is already in progress.' };
     }
+
+    const validMode =
+      gameMode === GAME_MODES.REAL_LIFE ? GAME_MODES.REAL_LIFE : GAME_MODES.BEST_OF_3;
 
     const ctx = this.firebase.getDatabaseContext();
     if (!ctx.ok) {
@@ -118,13 +122,13 @@ export class RoomManager {
 
     this.isBusy = true;
     this.lastError = null;
-    this._emit();
 
     try {
-      // Leave any existing room before creating a new one
+      // Leave any existing room BEFORE emitting busy state so stale STARTING rooms aren't re-emitted
       if (this.currentRoomCode) {
         await this.leaveRoom({ silent: true });
       }
+      this._emit();
 
       const { ref, get, set } = ctx.sdk;
       const safeName = sanitizePlayerName(displayName || ctx.displayName, ctx.uid);
@@ -142,6 +146,7 @@ export class RoomManager {
         const now = Date.now();
         const roomPayload = {
           hostId: ctx.uid,
+          gameMode: validMode,
           status: ROOM_STATUSES.WAITING,
           createdAt: now,
           updatedAt: now,
@@ -227,12 +232,13 @@ export class RoomManager {
 
     this.isBusy = true;
     this.lastError = null;
-    this._emit();
 
     try {
+      // Leave any previous room BEFORE emitting busy state so stale STARTING rooms aren't re-emitted
       if (this.currentRoomCode && this.currentRoomCode !== roomCode) {
         await this.leaveRoom({ silent: true });
       }
+      this._emit();
 
       const { ref, get, update } = ctx.sdk;
       const roomRef = ref(ctx.db, `${DB_PATHS.ROOMS}/${roomCode}`);
@@ -257,7 +263,28 @@ export class RoomManager {
       const p2 = room.players?.player2 || null;
       const safeName = sanitizePlayerName(displayName || ctx.displayName, ctx.uid);
 
-      // Allow Host to reconnect into their own existing room
+      // Phase 9.5: If match already started and caller is an authenticated participant, rejoin match directly!
+      if (
+        room.status === ROOM_STATUSES.STARTING &&
+        room.matchId &&
+        (p1?.uid === ctx.uid || p2?.uid === ctx.uid)
+      ) {
+        const role = p1?.uid === ctx.uid ? 'player1' : 'player2';
+        this.currentRoomCode = roomCode;
+        this.currentRoom = room;
+        this.localRole = role;
+        this._emit();
+        return {
+          ok: true,
+          rejoinMatch: true,
+          roomCode,
+          matchId: room.matchId,
+          role,
+          gameMode: room.gameMode || GAME_MODES.BEST_OF_3,
+        };
+      }
+
+      // Allow Host to reconnect into their own existing waiting room
       if (room.hostId === ctx.uid && p1?.uid === ctx.uid) {
         await update(roomRef, {
           'players/player1/connected': true,
@@ -545,6 +572,7 @@ export class RoomManager {
       inRoom: Boolean(this.currentRoomCode && room),
       roomCode: this.currentRoomCode,
       matchId: room?.matchId || null,
+      gameMode: room?.gameMode || GAME_MODES.BEST_OF_3,
       localRole: this.localRole,
       isHost,
       isBusy: this.isBusy,

@@ -49,11 +49,15 @@
     "rooms": {
       "$roomCode": {
         ".read": "auth != null && $roomCode.matches(/^[A-Z0-9]{4,12}$/)",
-        ".write": "auth != null && $roomCode.matches(/^[A-Z0-9]{4,12}$/) && !data.exists() && newData.exists() && newData.child('hostId').val() === auth.uid && newData.child('status').val() === 'WAITING' && newData.child('players/player1/uid').val() === auth.uid && newData.child('players/player1/ready').val() === false && !newData.child('players/player2').exists()",
-        ".validate": "!newData.exists() || (newData.hasChildren(['hostId', 'status', 'createdAt', 'updatedAt', 'expiresAt', 'players']) && newData.child('players').hasChild('player1'))",
+        ".write": "auth != null && $roomCode.matches(/^[A-Z0-9]{4,12}$/) && !data.exists() && newData.exists() && newData.child('hostId').val() === auth.uid && newData.child('status').val() === 'WAITING' && (newData.child('gameMode').val() === 'BEST_OF_3' || newData.child('gameMode').val() === 'REAL_LIFE') && newData.child('players/player1/uid').val() === auth.uid && newData.child('players/player1/ready').val() === false && !newData.child('players/player2').exists()",
+        ".validate": "!newData.exists() || (newData.hasChildren(['hostId', 'gameMode', 'status', 'createdAt', 'updatedAt', 'expiresAt', 'players']) && newData.child('players').hasChild('player1'))",
 
         "hostId": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128 && (!data.exists() || newData.val() === data.val())"
+        },
+
+        "gameMode": {
+          ".validate": "newData.isString() && (newData.val() === 'BEST_OF_3' || newData.val() === 'REAL_LIFE') && (!data.exists() || newData.val() === data.val())"
         },
 
         "createdAt": {
@@ -152,8 +156,8 @@
     "matches": {
       "$matchId": {
         ".read": "auth != null && $matchId.matches(/^M_[A-Z0-9]{4,12}_[0-9]{6,15}$/) && (data.child('players/player1/uid').val() === auth.uid || data.child('players/player2/uid').val() === auth.uid)",
-        ".write": "auth != null && $matchId.matches(/^M_[A-Z0-9]{4,12}_[0-9]{6,15}$/) && ((!data.exists() && newData.exists() && newData.child('hostId').val() === auth.uid && newData.child('players/player1/uid').val() === auth.uid && newData.child('players/player2/uid').val() !== auth.uid && newData.child('status').val() === 'ACTIVE' && newData.child('roundNumber').val() === 1 && newData.child('turnNumber').val() === 1 && newData.child('actionSeq').val() === 0 && newData.child('currentTurnKey').val() === 'a0' && newData.child('scores/player1').val() === 0 && newData.child('scores/player2').val() === 0 && newData.child('players/player1/health').val() === 3 && newData.child('players/player2/health').val() === 3 && newData.child('players/player1/ammo').val() === 1 && newData.child('players/player2/ammo').val() === 1) || (data.exists() && newData.exists() && data.child('hostId').val() === auth.uid && ((data.child('status').val() === 'ACTIVE' && newData.child('actionSeq').val() === data.child('actionSeq').val() + 1 && newData.child('currentTurnKey').val() !== data.child('currentTurnKey').val() && data.child('turnActions').child(data.child('currentTurnKey').val()).exists() && !data.child('turnActions').child(newData.child('currentTurnKey').val()).exists()) || (data.child('status').val() === 'ROUND_OVER' && newData.child('status').val() === 'ACTIVE' && newData.child('roundNumber').val() === data.child('roundNumber').val() + 1 && newData.child('players/player1/health').val() === 3 && newData.child('players/player2/health').val() === 3) || ((data.child('status').val() === 'MATCH_OVER' || data.child('status').val() === 'ABANDONED') && newData.child('status').val() === 'ACTIVE' && data.child('rematchRequests/player1').val() === true && data.child('rematchRequests/player2').val() === true && newData.child('rematchCount').val() === data.child('rematchCount').val() + 1 && newData.child('roundNumber').val() === 1 && newData.child('actionSeq').val() === 0 && newData.child('currentTurnKey').val() === 'a0' && newData.child('scores/player1').val() === 0 && newData.child('scores/player2').val() === 0) || (data.child('status').val() !== 'MATCH_OVER' && data.child('status').val() !== 'ABANDONED' && newData.child('status').val() === 'ABANDONED' && newData.child('matchWinner').val() === 'player1' && data.child('players/player2/connected').val() === false && data.child('players/player2/disconnectedAt').val() > 0 && (now - data.child('players/player2/disconnectedAt').val()) >= 20000))) || (data.exists() && newData.exists() && data.child('players/player2/uid').val() === auth.uid && data.child('status').val() !== 'MATCH_OVER' && data.child('status').val() !== 'ABANDONED' && newData.child('status').val() === 'ABANDONED' && newData.child('matchWinner').val() === 'player2' && data.child('players/player1/connected').val() === false && data.child('players/player1/disconnectedAt').val() > 0 && (now - data.child('players/player1/disconnectedAt').val()) >= 20000))",
-        ".validate": "newData.hasChildren(['roomCode', 'hostId', 'status', 'roundNumber', 'turnNumber', 'actionSeq', 'currentTurnKey', 'roundStarter', 'activeTurn', 'roundWinner', 'matchWinner', 'rematchCount', 'createdAt', 'updatedAt', 'scores', 'players', 'stagedActions', 'rematchRequests'])",
+        ".write": "auth != null && $matchId.matches(/^M_[A-Z0-9]{4,12}_[0-9]{6,15}$/) && ((!data.exists() && newData.exists() && newData.child('hostId').val() === auth.uid && newData.child('players/player1/uid').val() === auth.uid && newData.child('players/player2/uid').val() !== auth.uid && newData.child('status').val() === 'ACTIVE' && newData.child('roundNumber').val() === 1 && newData.child('turnNumber').val() === 1 && newData.child('actionSeq').val() === 0 && newData.child('currentTurnKey').val() === 'a0' && newData.child('scores/player1').val() === 0 && newData.child('scores/player2').val() === 0 && ((newData.child('gameMode').val() === 'BEST_OF_3' && newData.child('players/player1/health').val() === 3 && newData.child('players/player2/health').val() === 3 && newData.child('players/player1/maxHealth').val() === 3 && newData.child('players/player2/maxHealth').val() === 3 && newData.child('players/player1/ammo').val() === 1 && newData.child('players/player2/ammo').val() === 1) || (newData.child('gameMode').val() === 'REAL_LIFE' && newData.child('players/player1/health').val() === 1 && newData.child('players/player2/health').val() === 1 && newData.child('players/player1/maxHealth').val() === 1 && newData.child('players/player2/maxHealth').val() === 1 && newData.child('players/player1/ammo').val() === 0 && newData.child('players/player2/ammo').val() === 0))) || (data.exists() && newData.exists() && data.child('hostId').val() === auth.uid && ((data.child('status').val() === 'ACTIVE' && newData.child('actionSeq').val() === data.child('actionSeq').val() + 1 && newData.child('currentTurnKey').val() !== data.child('currentTurnKey').val() && data.child('turnActions').child(data.child('currentTurnKey').val()).exists() && !data.child('turnActions').child(newData.child('currentTurnKey').val()).exists()) || (data.child('status').val() === 'ROUND_OVER' && newData.child('status').val() === 'ACTIVE' && newData.child('roundNumber').val() === data.child('roundNumber').val() + 1 && newData.child('players/player1/health').val() === data.child('players/player1/maxHealth').val() && newData.child('players/player2/health').val() === data.child('players/player2/maxHealth').val()) || ((data.child('status').val() === 'MATCH_OVER' || data.child('status').val() === 'ABANDONED' || data.child('status').val() === 'CLOSED') && newData.child('status').val() === 'ACTIVE' && data.child('rematchRequests/player1').val() === true && data.child('rematchRequests/player2').val() === true && newData.child('rematchCount').val() === data.child('rematchCount').val() + 1 && newData.child('roundNumber').val() === 1 && newData.child('actionSeq').val() === 0 && newData.child('currentTurnKey').val() === 'a0' && newData.child('scores/player1').val() === 0 && newData.child('scores/player2').val() === 0) || (data.child('status').val() !== 'MATCH_OVER' && data.child('status').val() !== 'ABANDONED' && data.child('status').val() !== 'CLOSED' && newData.child('status').val() === 'CLOSED' && newData.child('matchWinner').val() === 'none' && data.child('endMatchRequests/player1').val() === true && data.child('endMatchRequests/player2').val() === true) || (data.child('status').val() !== 'MATCH_OVER' && data.child('status').val() !== 'ABANDONED' && data.child('status').val() !== 'CLOSED' && newData.child('status').val() === 'ABANDONED' && newData.child('matchWinner').val() === 'none' && data.child('players/player2/connected').val() === false && data.child('players/player2/disconnectedAt').val() > 0 && (now - data.child('players/player2/disconnectedAt').val()) >= 20000))) || (data.exists() && newData.exists() && data.child('players/player2/uid').val() === auth.uid && data.child('status').val() !== 'MATCH_OVER' && data.child('status').val() !== 'ABANDONED' && data.child('status').val() !== 'CLOSED' && ((newData.child('status').val() === 'CLOSED' && newData.child('matchWinner').val() === 'none' && data.child('endMatchRequests/player1').val() === true && data.child('endMatchRequests/player2').val() === true) || (newData.child('status').val() === 'ABANDONED' && newData.child('matchWinner').val() === 'none' && data.child('players/player1/connected').val() === false && data.child('players/player1/disconnectedAt').val() > 0 && (now - data.child('players/player1/disconnectedAt').val()) >= 20000))))",
+        ".validate": "newData.hasChildren(['roomCode', 'hostId', 'gameMode', 'status', 'roundNumber', 'turnNumber', 'actionSeq', 'currentTurnKey', 'turnDeadline', 'turnDurationMs', 'roundStarter', 'activeTurn', 'roundWinner', 'matchWinner', 'rematchCount', 'createdAt', 'updatedAt', 'scores', 'players', 'stagedActions', 'rematchRequests', 'endMatchRequests'])",
 
         "roomCode": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{4,12}$/) && (!data.exists() || newData.val() === data.val())"
@@ -161,8 +165,11 @@
         "hostId": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128 && (!data.exists() || newData.val() === data.val())"
         },
+        "gameMode": {
+          ".validate": "newData.isString() && (newData.val() === 'BEST_OF_3' || newData.val() === 'REAL_LIFE') && (!data.exists() || newData.val() === data.val())"
+        },
         "status": {
-          ".validate": "newData.isString() && (newData.val() === 'ACTIVE' || newData.val() === 'ROUND_OVER' || newData.val() === 'MATCH_OVER' || newData.val() === 'ABANDONED')"
+          ".validate": "newData.isString() && (newData.val() === 'ACTIVE' || newData.val() === 'ROUND_OVER' || newData.val() === 'MATCH_OVER' || newData.val() === 'ABANDONED' || newData.val() === 'CLOSED')"
         },
         "roundNumber": {
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20"
@@ -175,6 +182,12 @@
         },
         "currentTurnKey": {
           ".validate": "newData.isString() && newData.val().matches(/^a[0-9]{1,5}$/)"
+        },
+        "turnDeadline": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "turnDurationMs": {
+          ".validate": "newData.isNumber() && newData.val() >= 3000 && newData.val() <= 60000"
         },
         "roundStarter": {
           ".validate": "newData.isString() && (newData.val() === 'player1' || newData.val() === 'player2')"
@@ -220,10 +233,10 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
             },
             "health": {
-              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= newData.parent().child('maxHealth').val()"
             },
             "maxHealth": {
-              ".validate": "newData.isNumber() && newData.val() === 3"
+              ".validate": "newData.isNumber() && (newData.val() === 1 || newData.val() === 3) && (!data.exists() || newData.val() === data.val())"
             },
             "ammo": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"
@@ -259,10 +272,10 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
             },
             "health": {
-              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= newData.parent().child('maxHealth').val()"
             },
             "maxHealth": {
-              ".validate": "newData.isNumber() && newData.val() === 3"
+              ".validate": "newData.isNumber() && (newData.val() === 1 || newData.val() === 3) && (!data.exists() || newData.val() === data.val())"
             },
             "ammo": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"
@@ -316,6 +329,7 @@
             "actor": { ".validate": "newData.isString() && (newData.val() === 'player1' || newData.val() === 'player2')" },
             "uid": { ".validate": "newData.isString()" },
             "action": { ".validate": "newData.isString() && (newData.val() === 'SHOOT' || newData.val() === 'RELOAD' || newData.val() === 'DEFEND' || newData.val() === 'WAIT')" },
+            "autoRandom": { ".validate": "newData.isBoolean()" },
             "submittedAt": { ".validate": "newData.isNumber()" },
             "$other": {
               ".validate": false
@@ -325,11 +339,25 @@
 
         "rematchRequests": {
           "player1": {
-            ".write": "auth != null && data.parent().parent().child('players/player1/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'MATCH_OVER' || data.parent().parent().child('status').val() === 'ABANDONED')",
+            ".write": "auth != null && data.parent().parent().child('players/player1/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'MATCH_OVER' || data.parent().parent().child('status').val() === 'ABANDONED' || data.parent().parent().child('status').val() === 'CLOSED')",
             ".validate": "newData.isBoolean()"
           },
           "player2": {
-            ".write": "auth != null && data.parent().parent().child('players/player2/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'MATCH_OVER' || data.parent().parent().child('status').val() === 'ABANDONED')",
+            ".write": "auth != null && data.parent().parent().child('players/player2/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'MATCH_OVER' || data.parent().parent().child('status').val() === 'ABANDONED' || data.parent().parent().child('status').val() === 'CLOSED')",
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+
+        "endMatchRequests": {
+          "player1": {
+            ".write": "auth != null && data.parent().parent().child('players/player1/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'ACTIVE' || data.parent().parent().child('status').val() === 'ROUND_OVER')",
+            ".validate": "newData.isBoolean()"
+          },
+          "player2": {
+            ".write": "auth != null && data.parent().parent().child('players/player2/uid').val() === auth.uid && (data.parent().parent().child('status').val() === 'ACTIVE' || data.parent().parent().child('status').val() === 'ROUND_OVER')",
             ".validate": "newData.isBoolean()"
           },
           "$other": {
@@ -351,6 +379,7 @@
           "roundWinner": { ".validate": "newData.isString() && newData.val().length <= 16" },
           "matchWinner": { ".validate": "newData.isString() && newData.val().length <= 16" },
           "nextTurn": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "autoRandom": { ".validate": "newData.isBoolean()" },
           "$other": { ".validate": false }
         },
 

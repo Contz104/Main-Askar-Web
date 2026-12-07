@@ -193,6 +193,17 @@ export class MatchFlowController {
         this.gestureState.confirm('player2', { bypassDebounce: true });
       }
 
+      // Phase 9.5: Play crisp character action animations (SHOOT / RELOAD / DEFEND / WAIT -> IDLE)
+      const endsNow = snap.phase === COMBAT_PHASES.MATCH_OVER || snap.phase === COMBAT_PHASES.ROUND_OVER;
+      if (game?.playActionAnimations && (event.p1Action || event.p2Action)) {
+        game.playActionAnimations({
+          p1Action: event.p1Action,
+          p2Action: event.p2Action,
+          durationMs: 780,
+          returnToIdle: !endsNow,
+        });
+      }
+
       if (snap.phase === COMBAT_PHASES.MATCH_OVER) {
         this._enterMatchOver(snap);
       } else if (snap.phase === COMBAT_PHASES.ROUND_OVER) {
@@ -227,15 +238,20 @@ export class MatchFlowController {
     this._clearAllTimers();
     this.flowState = FLOW_STATES.TURN_TRANSITION;
     this.isTransitionLocked = true;
-    this._syncCharactersForTurn();
+    const isRevealBeat = snap.lastEvent?.type === 'TURN_RESOLVED';
+    if (!isRevealBeat) {
+      this._syncCharactersForTurn();
+    }
     this._emit();
 
+    const waitMs = isRevealBeat ? 820 : this.turnTransitionMs;
     this._schedule(() => {
       if (this.flowState !== FLOW_STATES.TURN_TRANSITION) return;
       this.isTransitionLocked = false;
       this.flowState = FLOW_STATES.PLAYER_TURN;
+      this._syncCharactersForTurn();
       this._emit();
-    }, this.turnTransitionMs);
+    }, waitMs);
   }
 
   _enterRoundOver(snap) {

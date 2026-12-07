@@ -151,6 +151,28 @@ export class Renderer {
       anim.frameIndex
     );
 
+    // Phase 9.5 dynamic pixel motion offsets during combat action animations
+    const fx = character.actionEffect;
+    const dir = character.facing === 'right' ? 1 : -1;
+    let offsetX = 0;
+    let offsetY = 0;
+    if (fx) {
+      const p = Math.min(1, fx.elapsedMs / Math.max(1, fx.durationMs));
+      if (fx.type === 'SHOOT') {
+        // Quick forward aim lunge followed by crisp pixel recoil kickback
+        offsetX = p < 0.25 ? dir * 6 : p < 0.55 ? -dir * 4 : 0;
+      } else if (fx.type === 'RELOAD') {
+        // Energetic double charge bob
+        offsetY = Math.round(Math.sin(p * Math.PI * 4) * -3);
+      } else if (fx.type === 'DEFEND') {
+        // Firm defensive brace
+        offsetX = -dir * 3;
+      }
+    }
+
+    const drawLeft = Math.round(bounds.left + offsetX);
+    const drawTop = Math.round(bounds.top + offsetY);
+
     if (frameData) {
       ctx.drawImage(
         frameData.image,
@@ -158,18 +180,23 @@ export class Renderer {
         frameData.sy,
         frameData.sw,
         frameData.sh,
-        bounds.left,
-        bounds.top,
+        drawLeft,
+        drawTop,
         bounds.width,
         bounds.height
       );
     } else {
       // Graceful distinct fallback silhouette if a sprite sheet is missing
       ctx.fillStyle = character.accentColor;
-      ctx.fillRect(bounds.left + 24, bounds.top + 14, bounds.width - 48, bounds.height - 18);
+      ctx.fillRect(drawLeft + 24, drawTop + 14, bounds.width - 48, bounds.height - 18);
       ctx.strokeStyle = GAME_CONFIG.palette.arcadeGold;
       ctx.lineWidth = 2;
-      ctx.strokeRect(bounds.left + 24, bounds.top + 14, bounds.width - 48, bounds.height - 18);
+      ctx.strokeRect(drawLeft + 24, drawTop + 14, bounds.width - 48, bounds.height - 18);
+    }
+
+    // Phase 9.5 pixel-art Combat Action Visual Effects (SHOOT / RELOAD / DEFEND / WAIT)
+    if (fx) {
+      this._drawActionEffect(ctx, character, drawLeft, drawTop, bounds, fx, dir);
     }
 
     // Crisp pixel pointer triangle above selected or active-turn fighter
@@ -191,6 +218,75 @@ export class Renderer {
 
     // Compact ground slot tag (P1 / P2)
     this._drawSlotTag(ctx, character, isSelected);
+  }
+
+  _drawActionEffect(ctx, character, drawLeft, drawTop, bounds, fx, dir) {
+    const p = Math.min(1, fx.elapsedMs / Math.max(1, fx.durationMs));
+    const cx = Math.round(character.x);
+    const midY = Math.round(drawTop + bounds.height * 0.48);
+
+    ctx.save();
+    if (fx.type === 'SHOOT') {
+      // Muzzle flash star & horizontal 16-bit golden pixel tracer beam
+      const muzzleX = cx + dir * 28;
+      if (p < 0.45) {
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(muzzleX - 4, midY - 4, 8, 8);
+        ctx.fillStyle = '#f2c14e';
+        ctx.fillRect(muzzleX - 7, midY - 1, 14, 2);
+        ctx.fillRect(muzzleX - 1, midY - 7, 2, 14);
+      }
+      if (p < 0.72) {
+        const travel = Math.round(p * 185);
+        const beamX = dir > 0 ? muzzleX + travel : muzzleX - travel - 24;
+        ctx.fillStyle = '#0c100d';
+        ctx.fillRect(beamX - 1, midY - 3, 26, 6);
+        ctx.fillStyle = '#ffe38f';
+        ctx.fillRect(beamX, midY - 2, 24, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(beamX + (dir > 0 ? 14 : 2), midY - 1, 8, 2);
+      }
+    } else if (fx.type === 'RELOAD') {
+      // Golden pixel reload energy aura + rising sparks + "+1" pixel badge
+      const rise = Math.round(p * 22);
+      ctx.fillStyle = 'rgba(242, 193, 78, 0.35)';
+      ctx.fillRect(cx - 24, Math.round(character.y - 12 - rise * 0.3), 48, 4);
+      ctx.fillStyle = '#ffe38f';
+      ctx.fillRect(cx - 18, Math.round(midY + 12 - rise), 4, 4);
+      ctx.fillRect(cx + 14, Math.round(midY + 6 - rise), 4, 4);
+      ctx.fillRect(cx - 2, Math.round(midY - 8 - rise), 4, 4);
+
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0c100d';
+      ctx.fillText('+1 AMMO', cx + 1, Math.round(drawTop + 6 - rise * 0.5) + 1);
+      ctx.fillStyle = '#ffe38f';
+      ctx.fillText('+1 AMMO', cx, Math.round(drawTop + 6 - rise * 0.5));
+    } else if (fx.type === 'DEFEND') {
+      // Curved 16-bit cyan & gold defensive pixel shield barrier in front of fighter
+      const shieldX = cx + dir * 24;
+      const alpha = p < 0.8 ? 0.85 : Math.max(0, (1 - p) * 4);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(shieldX - 3, drawTop + 20, 6, 48);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(shieldX - 1, drawTop + 24, 2, 40);
+      ctx.fillStyle = '#f2c14e';
+      ctx.fillRect(shieldX - 4, drawTop + 18, 8, 3);
+      ctx.fillRect(shieldX - 4, drawTop + 67, 8, 3);
+    } else if (fx.type === 'WAIT') {
+      // Calm animated pixel wait dots ("• • •")
+      const dots = Math.min(3, Math.floor(p * 4) + 1);
+      for (let i = 0; i < dots; i += 1) {
+        const dx = cx - 10 + i * 10;
+        const dy = drawTop + 8;
+        ctx.fillStyle = '#0c100d';
+        ctx.fillRect(dx - 1, dy - 1, 5, 5);
+        ctx.fillStyle = '#f4f0dc';
+        ctx.fillRect(dx, dy, 3, 3);
+      }
+    }
+    ctx.restore();
   }
 
   _drawSlotTag(ctx, character, isSelected) {

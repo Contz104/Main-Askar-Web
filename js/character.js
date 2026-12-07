@@ -5,8 +5,8 @@
  * and hit-testing.
  */
 
-import { GAME_CONFIG } from './config.js';
-import { CHARACTER_STATES, getCharacterConfig } from './character-config.js';
+import { GAME_CONFIG } from './config.js?v=0.9.5';
+import { CHARACTER_STATES, getCharacterConfig } from './character-config.js?v=0.9.5';
 import { AnimationController } from './animation-controller.js';
 
 export class Character {
@@ -42,9 +42,12 @@ export class Character {
     this.renderWidth = config.renderWidth;
     this.renderHeight = config.renderHeight;
 
-    // Reserved combat placeholders (inactive in Phase 3)
+    // Reserved combat placeholders
     this.hp = GAME_CONFIG.futureRules.maxHealth;
     this.ammo = 0;
+
+    // Phase 9.5 active combat action visual effect state (SHOOT, RELOAD, DEFEND, WAIT)
+    this.actionEffect = null; // { type, elapsedMs, durationMs }
 
     // Reusable animation controller
     this.animator = new AnimationController(config.animations, {
@@ -63,7 +66,38 @@ export class Character {
   }
 
   setState(nextState, options = {}) {
+    if (
+      nextState !== CHARACTER_STATES.SHOOT &&
+      nextState !== CHARACTER_STATES.RELOAD &&
+      nextState !== CHARACTER_STATES.DEFEND &&
+      nextState !== CHARACTER_STATES.WAIT
+    ) {
+      this.actionEffect = null;
+    }
     return this.animator.setState(nextState, options);
+  }
+
+  /**
+   * Play a combat action animation (SHOOT, RELOAD, DEFEND, WAIT) with pixel FX.
+   */
+  playActionAnimation(actionType, durationMs = 780) {
+    const valid =
+      actionType === CHARACTER_STATES.SHOOT ||
+      actionType === CHARACTER_STATES.RELOAD ||
+      actionType === CHARACTER_STATES.DEFEND ||
+      actionType === CHARACTER_STATES.WAIT;
+    const state = valid ? actionType : CHARACTER_STATES.WAIT;
+
+    this.actionEffect = {
+      type: state,
+      elapsedMs: 0,
+      durationMs: Math.max(200, Number(durationMs) || 780),
+    };
+    return this.animator.setState(state, { forceRestart: true });
+  }
+
+  clearActionEffect() {
+    this.actionEffect = null;
   }
 
   setAnimationSpeed(multiplier) {
@@ -72,6 +106,13 @@ export class Character {
 
   update(deltaMs) {
     this.animator.update(deltaMs);
+    if (this.actionEffect) {
+      const safeDelta = Math.max(0, Math.min(100, Number(deltaMs) || 0));
+      this.actionEffect.elapsedMs += safeDelta;
+      if (this.actionEffect.elapsedMs >= this.actionEffect.durationMs) {
+        this.actionEffect = null;
+      }
+    }
   }
 
   getAnimationSnapshot() {
