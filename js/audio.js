@@ -1,0 +1,107 @@
+/**
+ * MAIN ASKAR ONLINE — Audio Manager (Phase 2)
+ * Controls looping original chiptune BGM and UI sound effects with independent
+ * volume levels (0–100). Handles browser autoplay policies and missing files safely.
+ */
+
+export class AudioManager {
+  /**
+   * @param {import('./asset-loader.js').AssetLoader} assetLoader
+   */
+  constructor(assetLoader) {
+    this.assetLoader = assetLoader;
+    this.bgmVolume = 0.45;
+    this.sfxVolume = 0.75;
+    this.bgmKey = 'bgmKampung';
+    this.bgmAudio = null;
+    this.userUnlocked = false;
+
+    this._bindUnlockGesture();
+  }
+
+  _bindUnlockGesture() {
+    const unlock = () => {
+      if (this.userUnlocked) return;
+      this.userUnlocked = true;
+      this._syncBgmPlayback();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true });
+  }
+
+  /**
+   * Initialize looping BGM element once assets are preloaded.
+   */
+  initBgm() {
+    const loaded = this.assetLoader.getAudio(this.bgmKey);
+    if (!loaded) return;
+    this.bgmAudio = loaded;
+    this.bgmAudio.loop = true;
+    this.bgmAudio.volume = this.bgmVolume;
+    this._syncBgmPlayback();
+  }
+
+  /**
+   * Set Background Music volume (0 to 100).
+   */
+  setBgmVolume(percent) {
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    this.bgmVolume = clamped / 100;
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = this.bgmVolume;
+    }
+    this._syncBgmPlayback();
+  }
+
+  /**
+   * Set Sound Effects volume (0 to 100).
+   */
+  setSfxVolume(percent) {
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    this.sfxVolume = clamped / 100;
+  }
+
+  _syncBgmPlayback() {
+    if (!this.bgmAudio) return;
+    if (this.bgmVolume <= 0) {
+      if (!this.bgmAudio.paused) {
+        this.bgmAudio.pause();
+      }
+      return;
+    }
+    if (!this.userUnlocked) return;
+
+    this.bgmAudio.volume = this.bgmVolume;
+    if (this.bgmAudio.paused) {
+      const p = this.bgmAudio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Safely ignore autoplay restrictions until user gesture
+        });
+      }
+    }
+  }
+
+  /**
+   * Play a short UI SFX at the configured SFX volume.
+   * Silently no-ops if volume is 0 or audio asset is missing.
+   */
+  playSfx(key) {
+    if (this.sfxVolume <= 0) return;
+    const baseAudio = this.assetLoader.getAudio(key);
+    if (!baseAudio) return;
+
+    try {
+      const clone = baseAudio.cloneNode();
+      clone.volume = Math.min(1, this.sfxVolume * 0.65);
+      const p = clone.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Ignore browser autoplay restrictions
+        });
+      }
+    } catch {
+      // Remain completely functional if audio fails
+    }
+  }
+}

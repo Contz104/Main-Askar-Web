@@ -1,0 +1,490 @@
+/**
+ * MAIN ASKAR ONLINE — Local 1v1 Combat UI Controller (Phase 5)
+ * Displays live player health, ammunition, defence status, active turn,
+ * Best-of-3 round & match score, available provisional actions (reusing Phase 4
+ * pixel-art hand gesture icons), combat messages, and round/match restart controls.
+ */
+
+import {
+  COMBAT_ACTIONS,
+  COMBAT_PHASES,
+  listCombatActions,
+} from './combat-config.js';
+import { t } from './i18n.js';
+
+export class CombatUI {
+  /**
+   * @param {{
+   *   container: HTMLElement,
+   *   combatController: import('./combat-controller.js').CombatController,
+   *   audioManager: import('./audio.js').AudioManager,
+   *   isArenaActive: () => boolean,
+   *   language?: string
+   * }} options
+   */
+  constructor({
+    container,
+    combatController,
+    audioManager,
+    isArenaActive,
+    isInputLocked,
+    onNextRound,
+    onRestartMatch,
+    language = 'en',
+  }) {
+    this.container = container;
+    this.combat = combatController;
+    this.audio = audioManager;
+    this.isArenaActive = isArenaActive;
+    this.isInputLocked = isInputLocked || (() => false);
+    this.onNextRound = onNextRound || (() => this.combat.startNextRound());
+    this.onRestartMatch = onRestartMatch || (() => this.combat.restartMatch());
+    this.lang = language;
+    this._bound = false;
+
+    this.hud = {
+      p1Card: document.querySelector('.player-hud-left'),
+      p2Card: document.querySelector('.player-hud-right'),
+      p1Hearts: document.getElementById('hud-p1-hearts'),
+      p2Hearts: document.getElementById('hud-p2-hearts'),
+      p1Ammo: document.getElementById('hud-p1-ammo'),
+      p2Ammo: document.getElementById('hud-p2-ammo'),
+      p1Guard: document.getElementById('hud-p1-guard'),
+      p2Guard: document.getElementById('hud-p2-guard'),
+      roundBadge: document.getElementById('hud-round-badge'),
+      scoreBadge: document.getElementById('hud-score-badge'),
+    };
+
+    this.elements = {};
+    this._renderStructure();
+    this._bindEventsOnce();
+    this.sync(this.combat.getSnapshot(), null);
+  }
+
+  _renderStructure() {
+    const actions = listCombatActions();
+
+    this.container.innerHTML = `
+      <div class="combat-toolbar">
+        <div class="combat-turn-group">
+          <span id="combat-turn-pill" class="combat-turn-pill">P1 TURN</span>
+          <span id="combat-provisional-tag" class="combat-provisional-tag">PROVISIONAL</span>
+        </div>
+        <span id="combat-message-banner" class="combat-message-banner" role="status" aria-live="polite"></span>
+        <button type="button" id="btn-combat-restart-mini" class="arcade-btn arcade-btn-xs">RESTART</button>
+      </div>
+
+      <div id="combat-actions-grid" class="combat-actions-grid" role="group" aria-label="Combat actions">
+        ${actions
+          .map(
+            (a) => `
+          <button
+            type="button"
+            class="gesture-card-btn combat-action-btn"
+            data-combat-action="${a.id}"
+            aria-pressed="false">
+            <span class="gesture-hotkey" aria-hidden="true">${a.hotkey}</span>
+            <img src="${a.iconSrc}" alt="${a.id}" class="pixel-img gesture-card-img combat-action-img" width="38" height="38">
+            <span class="gesture-card-name" data-combat-label="${a.id}">${a.id}</span>
+            <small class="combat-action-sub" data-combat-sub="${a.id}"></small>
+          </button>`
+          )
+          .join('')}
+      </div>
+
+      <div id="combat-confirm-bar" class="gesture-confirm-bar">
+        <button type="button" id="btn-combat-cancel" class="arcade-btn arcade-btn-small" disabled>CANCEL</button>
+        <button type="button" id="btn-combat-confirm" class="arcade-btn arcade-btn-small arcade-btn-primary" disabled>CONFIRM ACTION</button>
+      </div>
+
+      <div id="combat-result-bar" class="combat-result-bar" hidden>
+        <div class="combat-result-text">
+          <strong id="combat-result-title"></strong>
+          <span id="combat-result-sub"></span>
+        </div>
+        <button type="button" id="btn-combat-next-round" class="arcade-btn arcade-btn-small arcade-btn-primary">
+          NEXT ROUND
+        </button>
+        <button type="button" id="btn-combat-restart-match" class="arcade-btn arcade-btn-small arcade-btn-primary" hidden>
+          RESTART MATCH
+        </button>
+      </div>
+    `;
+
+    this.elements = {
+      turnPill: this.container.querySelector('#combat-turn-pill'),
+      provisionalTag: this.container.querySelector('#combat-provisional-tag'),
+      messageBanner: this.container.querySelector('#combat-message-banner'),
+      btnRestartMini: this.container.querySelector('#btn-combat-restart-mini'),
+      actionsGrid: this.container.querySelector('#combat-actions-grid'),
+      confirmBar: this.container.querySelector('#combat-confirm-bar'),
+      btnCancel: this.container.querySelector('#btn-combat-cancel'),
+      btnConfirm: this.container.querySelector('#btn-combat-confirm'),
+      resultBar: this.container.querySelector('#combat-result-bar'),
+      resultTitle: this.container.querySelector('#combat-result-title'),
+      resultSub: this.container.querySelector('#combat-result-sub'),
+      btnNextRound: this.container.querySelector('#btn-combat-next-round'),
+      btnRestartMatch: this.container.querySelector('#btn-combat-restart-match'),
+    };
+  }
+
+  _bindEventsOnce() {
+    if (this._bound) return;
+    this._bound = true;
+
+    this.container.addEventListener('click', (event) => {
+      if (this.isInputLocked()) return;
+
+      const actionBtn = event.target.closest('button[data-combat-action]');
+      if (actionBtn && !actionBtn.disabled) {
+        const snap = this.combat.getSnapshot();
+        const res = this.combat.selectAction(snap.activeTurn, actionBtn.dataset.combatAction);
+        this.audio?.playSfx(res.ok ? 'uiClick' : 'uiError');
+        return;
+      }
+
+      if (event.target.closest('#btn-combat-confirm')) {
+        const res = this.combat.confirmAction();
+        this.audio?.playSfx(res.ok ? 'uiStart' : 'uiError');
+        return;
+      }
+
+      if (event.target.closest('#btn-combat-cancel')) {
+        const res = this.combat.cancelPendingAction();
+        if (res.ok) this.audio?.playSfx('uiBack');
+        return;
+      }
+
+      if (event.target.closest('#btn-combat-next-round')) {
+        const res = this.onNextRound();
+        if (res?.ok) this.audio?.playSfx('uiStart');
+        return;
+      }
+
+      if (
+        event.target.closest('#btn-combat-restart-match') ||
+        event.target.closest('#btn-combat-restart-mini')
+      ) {
+        this.onRestartMatch();
+        this.audio?.playSfx('uiStart');
+      }
+    });
+
+    // Keyboard shortcuts when Arena & Combat tab are active (1-4 select, Enter confirm, Backspace/C cancel)
+    document.addEventListener('keydown', (event) => {
+      if (!this.isArenaActive?.() || this.isInputLocked()) return;
+      if (this.container.hidden || this.container.closest('[hidden]')) return;
+
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const snap = this.combat.getSnapshot();
+
+      if (snap.phase === COMBAT_PHASES.ACTIVE_TURN) {
+        const matched = listCombatActions().find((a) => a.hotkey === event.key);
+        if (matched) {
+          event.preventDefault();
+          const res = this.combat.selectAction(snap.activeTurn, matched.id);
+          this.audio?.playSfx(res.ok ? 'uiClick' : 'uiError');
+          return;
+        }
+
+        if (event.key === 'Enter' && snap.pendingAction) {
+          if (document.activeElement === this.elements.btnConfirm) return;
+          event.preventDefault();
+          const res = this.combat.confirmAction();
+          this.audio?.playSfx(res.ok ? 'uiStart' : 'uiError');
+          return;
+        }
+
+        if ((event.key === 'Backspace' || event.key.toLowerCase() === 'c') && snap.pendingAction) {
+          event.preventDefault();
+          const res = this.combat.cancelPendingAction();
+          if (res.ok) this.audio?.playSfx('uiBack');
+        }
+      }
+    });
+  }
+
+  setLanguage(lang) {
+    this.lang = lang || 'en';
+    this.sync(this.combat.getSnapshot(), this.combat.lastEvent);
+  }
+
+  _getPlayerName(slot) {
+    return t(this.lang, slot === 'player1' ? 'combat.p1Name' : 'combat.p2Name');
+  }
+
+  _getActionName(actionId) {
+    const map = {
+      [COMBAT_ACTIONS.SHOOT]: 'combat.actionShoot',
+      [COMBAT_ACTIONS.RELOAD]: 'combat.actionReload',
+      [COMBAT_ACTIONS.DEFEND]: 'combat.actionDefend',
+      [COMBAT_ACTIONS.WAIT]: 'combat.actionWait',
+    };
+    return t(this.lang, map[actionId] || actionId);
+  }
+
+  _formatCombatMessage(snap, event) {
+    const lang = this.lang;
+    if (!event) {
+      return t(lang, 'combat.msgStart', {
+        round: snap.roundNumber,
+        player: this._getPlayerName(snap.activeTurn),
+      });
+    }
+
+    const actorName = event.actor ? this._getPlayerName(event.actor) : '';
+    const targetName = event.target ? this._getPlayerName(event.target) : '';
+
+    if (event.type === 'ACTION_REJECTED') {
+      if (event.reason === 'NO_AMMO') return t(lang, 'combat.errNoAmmo');
+      if (event.reason === 'AMMO_FULL') return t(lang, 'combat.errAmmoFull');
+      if (event.reason === 'NOT_YOUR_TURN') return t(lang, 'combat.errNotTurn');
+      if (event.reason === 'ROUND_ENDED' || event.reason === 'PLAYER_DEFEATED') {
+        return t(lang, 'combat.errRoundEnded');
+      }
+      return t(lang, 'combat.errInvalid');
+    }
+
+    if (event.type === 'ACTION_SELECTED') {
+      return t(lang, 'combat.msgSelected', {
+        player: actorName,
+        action: this._getActionName(event.action),
+      });
+    }
+
+    if (event.type === 'ACTION_CANCELLED') {
+      return t(lang, 'combat.msgCancelled', { player: actorName });
+    }
+
+    if (event.type === 'ROUND_STARTED') {
+      return t(lang, 'combat.msgStart', {
+        round: event.roundNumber,
+        player: this._getPlayerName(event.activeTurn),
+      });
+    }
+
+    if (event.type === 'MATCH_RESTARTED') {
+      return t(lang, 'combat.msgRestarted', {
+        player: this._getPlayerName(event.activeTurn),
+      });
+    }
+
+    if (event.type === 'ACTION_RESOLVED') {
+      if (event.matchWinner) {
+        return t(lang, 'combat.msgMatchWin', {
+          winner: this._getPlayerName(event.matchWinner),
+          p1: snap.scores.player1,
+          p2: snap.scores.player2,
+        });
+      }
+      if (event.roundWinner) {
+        return t(lang, 'combat.msgRoundWin', {
+          winner: this._getPlayerName(event.roundWinner),
+          round: event.roundNumber,
+        });
+      }
+      if (event.outcome === 'SHOT_HIT') {
+        return t(lang, 'combat.msgShotHit', {
+          actor: actorName,
+          target: targetName,
+          dmg: event.damageDealt,
+        });
+      }
+      if (event.outcome === 'SHOT_BLOCKED') {
+        return t(lang, 'combat.msgShotBlocked', {
+          actor: actorName,
+          target: targetName,
+        });
+      }
+      if (event.outcome === 'SHOT_REDUCED') {
+        return t(lang, 'combat.msgShotReduced', {
+          actor: actorName,
+          target: targetName,
+          dmg: event.damageDealt,
+        });
+      }
+      if (event.outcome === 'RELOADED') {
+        return t(lang, 'combat.msgReloaded', {
+          actor: actorName,
+          gain: event.ammoDelta,
+        });
+      }
+      if (event.outcome === 'DEFENDING') {
+        return t(lang, 'combat.msgDefending', { actor: actorName });
+      }
+      if (event.outcome === 'WAITED') {
+        return t(lang, 'combat.msgWaited', { actor: actorName });
+      }
+    }
+
+    return t(lang, 'combat.msgStart', {
+      round: snap.roundNumber,
+      player: this._getPlayerName(snap.activeTurn),
+    });
+  }
+
+  _syncHudHearts(container, health, maxHealth) {
+    if (!container) return;
+    const hearts = container.querySelectorAll('.hud-heart-icon');
+    hearts.forEach((img, index) => {
+      const filled = index < health;
+      img.classList.toggle('is-empty', !filled);
+      img.setAttribute('aria-hidden', 'true');
+    });
+    container.setAttribute('aria-label', `${health}/${maxHealth} HP`);
+  }
+
+  /**
+   * Synchronize Arena Top HUD & Combat Dock with the latest authoritative combat state.
+   */
+  sync(snap, event = null) {
+    const lang = this.lang;
+    const p1 = snap.players.player1;
+    const p2 = snap.players.player2;
+    const isLocked = this.isInputLocked();
+    const isRoundActive = snap.phase === COMBAT_PHASES.ACTIVE_TURN;
+    const canActNow = isRoundActive && !isLocked;
+    const activePlayer = snap.players[snap.activeTurn];
+
+    // 1. Top Arena HUD (Health, Ammo, Defend Guard, Active Turn Highlight, Round & BO3 Score)
+    this._syncHudHearts(this.hud.p1Hearts, p1.health, p1.maxHealth);
+    this._syncHudHearts(this.hud.p2Hearts, p2.health, p2.maxHealth);
+
+    if (this.hud.p1Ammo) this.hud.p1Ammo.textContent = `${p1.ammo}/${p1.maxAmmo}`;
+    if (this.hud.p2Ammo) this.hud.p2Ammo.textContent = `${p2.ammo}/${p2.maxAmmo}`;
+
+    if (this.hud.p1Guard) this.hud.p1Guard.hidden = !p1.isDefending;
+    if (this.hud.p2Guard) this.hud.p2Guard.hidden = !p2.isDefending;
+
+    this.hud.p1Card?.classList.toggle('is-active-turn', isRoundActive && p1.isActiveTurn);
+    this.hud.p2Card?.classList.toggle('is-active-turn', isRoundActive && p2.isActiveTurn);
+    this.hud.p1Card?.classList.toggle('is-defeated', p1.isDefeated);
+    this.hud.p2Card?.classList.toggle('is-defeated', p2.isDefeated);
+
+    if (this.hud.roundBadge) {
+      this.hud.roundBadge.textContent = t(lang, 'combat.roundBadge', {
+        round: snap.roundNumber,
+        bo: snap.bestOfRounds,
+      });
+    }
+    if (this.hud.scoreBadge) {
+      this.hud.scoreBadge.textContent = `${snap.scores.player1} - ${snap.scores.player2}`;
+    }
+
+    // 2. Turn Pill & Provisional Tag
+    if (this.elements.turnPill) {
+      if (snap.phase === COMBAT_PHASES.MATCH_OVER) {
+        this.elements.turnPill.textContent = t(lang, 'combat.matchOverPill');
+        this.elements.turnPill.className = 'combat-turn-pill is-match-over';
+      } else if (snap.phase === COMBAT_PHASES.ROUND_OVER) {
+        this.elements.turnPill.textContent = t(lang, 'combat.roundOverPill', { round: snap.roundNumber });
+        this.elements.turnPill.className = 'combat-turn-pill is-round-over';
+      } else {
+        this.elements.turnPill.textContent = t(
+          lang,
+          snap.activeTurn === 'player1' ? 'combat.p1TurnPill' : 'combat.p2TurnPill'
+        );
+        this.elements.turnPill.className = `combat-turn-pill ${
+          snap.activeTurn === 'player1' ? 'is-p1' : 'is-p2'
+        }`;
+      }
+    }
+
+    if (this.elements.provisionalTag) {
+      this.elements.provisionalTag.textContent = t(lang, 'common.provisional');
+    }
+
+    if (this.elements.btnRestartMini) {
+      this.elements.btnRestartMini.textContent = t(lang, 'combat.restartShort');
+    }
+
+    // 3. Live Combat Message Banner
+    if (this.elements.messageBanner) {
+      this.elements.messageBanner.textContent = this._formatCombatMessage(snap, event);
+      const isErr = event?.type === 'ACTION_REJECTED';
+      const isHit = event?.outcome === 'SHOT_HIT' || event?.outcome === 'SHOT_REDUCED';
+      const isWin = Boolean(event?.roundWinner || event?.matchWinner);
+      this.elements.messageBanner.className =
+        'combat-message-banner' +
+        (isErr ? ' is-error' : isWin ? ' is-win' : isHit ? ' is-hit' : '');
+    }
+
+    // 4. Action Buttons (update labels, mirror for P2, highlight pending, disable when round over)
+    listCombatActions().forEach((def) => {
+      const btn = this.container.querySelector(`button[data-combat-action="${def.id}"]`);
+      if (!btn) return;
+
+      const labelEl = btn.querySelector('[data-combat-label]');
+      const subEl = btn.querySelector('[data-combat-sub]');
+      const imgEl = btn.querySelector('.combat-action-img');
+
+      if (labelEl) labelEl.textContent = t(lang, def.labelKey);
+      if (subEl) {
+        if (def.id === COMBAT_ACTIONS.SHOOT && activePlayer.ammo < snap.rules.shootAmmoCost) {
+          subEl.textContent = t(lang, 'combat.subNoAmmo');
+        } else if (def.id === COMBAT_ACTIONS.RELOAD && activePlayer.ammo >= activePlayer.maxAmmo) {
+          subEl.textContent = t(lang, 'combat.subAmmoFull');
+        } else {
+          subEl.textContent = t(lang, def.subKey);
+        }
+      }
+      if (imgEl) {
+        imgEl.classList.toggle('is-mirrored', snap.activeTurn === 'player2');
+      }
+
+      const check = this.combat.validateAction(snap.activeTurn, def.id);
+      const isSelected = isRoundActive && snap.pendingAction === def.id;
+
+      // Disable buttons during transitions or after round/match ends
+      btn.disabled = !canActNow;
+      btn.classList.toggle('is-pending', isSelected);
+      btn.classList.toggle('is-unavailable', canActNow && !check.ok);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    // 5. Confirm / Cancel Bar vs Round/Match Result Bar
+    if (this.elements.confirmBar) {
+      this.elements.confirmBar.hidden = !isRoundActive;
+    }
+    if (this.elements.btnConfirm) {
+      this.elements.btnConfirm.disabled = !canActNow || !snap.pendingAction;
+      this.elements.btnConfirm.textContent = t(lang, 'combat.confirmBtn');
+    }
+    if (this.elements.btnCancel) {
+      this.elements.btnCancel.disabled = !canActNow || !snap.pendingAction;
+      this.elements.btnCancel.textContent = t(lang, 'gesture.cancelBtn');
+    }
+
+    if (this.elements.resultBar) {
+      this.elements.resultBar.hidden = isRoundActive;
+      if (!isRoundActive) {
+        const isMatch = snap.phase === COMBAT_PHASES.MATCH_OVER;
+        const winnerSlot = isMatch ? snap.matchWinner : snap.roundWinner;
+        const winnerName = this._getPlayerName(winnerSlot);
+
+        if (this.elements.resultTitle) {
+          this.elements.resultTitle.textContent = isMatch
+            ? t(lang, 'combat.matchWinnerTitle', { winner: winnerName })
+            : t(lang, 'combat.roundWinnerTitle', { winner: winnerName, round: snap.roundNumber });
+        }
+        if (this.elements.resultSub) {
+          this.elements.resultSub.textContent = t(lang, 'combat.scoreSummary', {
+            p1: snap.scores.player1,
+            p2: snap.scores.player2,
+            bo: snap.bestOfRounds,
+          });
+        }
+        if (this.elements.btnNextRound) {
+          this.elements.btnNextRound.hidden = isMatch;
+          this.elements.btnNextRound.textContent = t(lang, 'combat.nextRoundBtn');
+        }
+        if (this.elements.btnRestartMatch) {
+          this.elements.btnRestartMatch.hidden = !isMatch;
+          this.elements.btnRestartMatch.textContent = t(lang, 'combat.restartMatchBtn');
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,243 @@
+/**
+ * MAIN ASKAR ONLINE — Application Entry Point (Phase 7: Firebase Integration)
+ * Preserves all Phase 1–6 systems (Main Menu, Characters, Gestures, Local 1v1 Combat,
+ * Match Flow, Dev Mode) and adds non-blocking Firebase Spark Realtime Database &
+ * Anonymous Auth foundation with live connection status indicators.
+ */
+
+import { GAME_CONFIG } from './config.js';
+import { listCharacterConfigs } from './character-config.js';
+import { listGestures } from './gesture-config.js';
+import { AssetLoader } from './asset-loader.js';
+import { CharacterSpriteLoader } from './sprite-loader.js';
+import { GestureAssetLoader } from './gesture-loader.js';
+import { GestureStateManager } from './gesture-state.js';
+import { GestureSelectorUI } from './gesture-ui.js';
+import { CombatController } from './combat-controller.js';
+import { CombatUI } from './combat-ui.js';
+import { MatchFlowController } from './match-flow.js';
+import { DevToolsController } from './dev-tools.js';
+import { AudioManager } from './audio.js';
+import { Game } from './game.js';
+import { UIController } from './ui.js';
+import { firebaseService } from './firebase.js';
+import { t } from './i18n.js';
+
+async function bootstrap() {
+  const canvas = document.getElementById('game-canvas');
+  if (!canvas) {
+    throw new Error('Required #game-canvas element was not found in index.html.');
+  }
+
+  const assetLoader = new AssetLoader(GAME_CONFIG.assets);
+  const spriteLoader = new CharacterSpriteLoader();
+  const gestureLoader = new GestureAssetLoader();
+  const audioManager = new AudioManager(assetLoader);
+
+  let game = null;
+  let gestureUI = null;
+  let combatUI = null;
+  let matchFlow = null;
+  let devTools = null;
+
+  const gestureState = new GestureStateManager({
+    onChange: () => {
+      gestureUI?.sync();
+      game?.renderOnce();
+    },
+  });
+
+  const combatController = new CombatController({
+    onChange: (snap, event) => {
+      matchFlow?.handleCombatChange(snap, event);
+      combatUI?.sync(snap, event);
+      devTools?.refreshInspector();
+    },
+  });
+
+  const ui = new UIController({
+    audioManager,
+    onStartLocalMatch: () => {
+      ui._setDockTab('combat');
+      matchFlow?.startLocalMatch();
+    },
+    onReturnToMenu: () => {
+      matchFlow?.returnToMenu();
+    },
+    onEnterArena: () => {
+      game?.start();
+    },
+    onExitArena: () => {
+      game?.stop();
+      matchFlow?.handleArenaExited();
+    },
+    onGuidesToggle: (enabled) => {
+      game?.setShowGuides(enabled);
+    },
+    onCharacterStateSelect: (target, state) => {
+      game?.setCharacterState(target, state);
+      ui.syncArenaCharacterHud(game?.player1, game?.player2);
+    },
+    onLanguageChange: (lang) => {
+      gestureUI?.setLanguage(lang);
+      combatUI?.setLanguage(lang);
+    },
+    onSkipIntro: () => {
+      matchFlow?.finishIntro();
+    },
+    onProceedNextRound: () => {
+      matchFlow?.proceedNextRound();
+    },
+    onRematch: () => {
+      ui._setDockTab('combat');
+      matchFlow?.rematch();
+    },
+    onRetryFirebase: () => {
+      firebaseService.reconnect().catch(() => {});
+    },
+  });
+
+  // Subscribe UI to Firebase Spark connection state & kick off non-blocking init
+  firebaseService.onStatusChange((snap) => {
+    ui.syncFirebaseStatus(snap);
+  });
+  firebaseService.init().catch(() => {
+    // Connection errors are handled internally via CONNECTION_ERROR state
+  });
+
+  // Centralized Match Flow Controller (single source of truth for match lifecycle)
+  matchFlow = new MatchFlowController({
+    combatController,
+    gestureState,
+    getGame: () => game,
+    navigation: ui.navigation,
+    audioManager,
+    onFlowChange: (flowSnap) => {
+      ui.syncMatchFlowUI(flowSnap);
+      combatUI?.sync(flowSnap.combat, flowSnap.combat.lastEvent);
+      devTools?.refreshInspector();
+    },
+  });
+
+  // Mount Phase 5/6 Local 1v1 Combat UI inside the Arena dock
+  const combatContainer = document.getElementById('combat-selector-panel');
+  if (combatContainer) {
+    combatUI = new CombatUI({
+      container: combatContainer,
+      combatController,
+      audioManager,
+      isArenaActive: () => ui.navigation.currentScreen === 'arena',
+      isInputLocked: () => Boolean(matchFlow?.isTransitionLocked),
+      onNextRound: () => matchFlow?.proceedNextRound(),
+      onRestartMatch: () => matchFlow?.rematch({ skipIntro: true }),
+      language: ui.settings.language,
+    });
+  }
+
+  // Mount preserved Phase 4 Hand Gesture Selection UI inside the Arena dock
+  const gestureContainer = document.getElementById('gesture-selector-panel');
+  if (gestureContainer) {
+    gestureUI = new GestureSelectorUI({
+      container: gestureContainer,
+      gestureState,
+      audioManager,
+      isArenaActive: () => ui.navigation.currentScreen === 'arena',
+      language: ui.settings.language,
+    });
+  }
+
+  // Mount Hidden Developer Testing Mode (strictly hidden unless ?dev=1 or Ctrl+Shift+D)
+  const devPanel = document.getElementById('dev-tools-panel');
+  if (devPanel) {
+    devTools = new DevToolsController({ panel: devPanel, matchFlow });
+  }
+
+  // Preload shared assets + character sprite sheets + hand gesture PNGs in parallel
+  let basePct = 0;
+  let spritePct = 0;
+  let gesturePct = 0;
+  const updateTotalProgress = () => {
+    const combined = Math.round(basePct * 0.4 + spritePct * 0.4 + gesturePct * 0.2);
+    ui.updateLoadingProgress(Math.max(10, combined));
+  };
+  updateTotalProgress();
+
+  const [assetResult, spriteResult, gestureResult] = await Promise.all([
+    assetLoader.loadAll(({ percent }) => {
+      basePct = percent;
+      updateTotalProgress();
+    }),
+    spriteLoader.loadAllCharacters(listCharacterConfigs(), ({ percent }) => {
+      spritePct = percent;
+      updateTotalProgress();
+    }),
+    gestureLoader.loadAll(listGestures(), ({ percent }) => {
+      gesturePct = percent;
+      updateTotalProgress();
+    }),
+  ]);
+
+  if (assetResult.errors.length > 0) {
+    console.warn('[MainAskarOnline] Asset warnings:', assetResult.errors);
+  }
+  if (spriteResult.errors.length > 0) {
+    console.warn('[MainAskarOnline] Character sprite warnings:', spriteResult.errors);
+  }
+  if (gestureResult.errors.length > 0) {
+    console.warn('[MainAskarOnline] Hand gesture asset warnings:', gestureResult.errors);
+  }
+
+  // Initialize original looping retro chiptune BGM
+  audioManager.initBgm();
+
+  // Initialize animated Game Arena with Red Soldier (P1), Blue Soldier (P2) & Hand Gesture Renderer
+  game = new Game({
+    canvas,
+    assetLoader,
+    spriteLoader,
+    gestureLoader,
+    gestureState,
+    onCharacterInspect: (character) => {
+      ui.updateArenaInspection(character);
+      if (character && ui.activeDockTab === 'gestures') {
+        gestureState.setActiveSlot(character.id);
+      }
+    },
+    onCharacterStateChange: () => {
+      ui.syncArenaCharacterHud(game.player1, game.player2);
+    },
+  });
+
+  game.setShowGuides(ui.showArenaGuides);
+  ui.syncArenaCharacterHud(game.player1, game.player2);
+  gestureUI?.sync();
+  combatUI?.sync(combatController.getSnapshot(), null);
+  game.renderOnce();
+
+  // Read-only debug & developer testing handle
+  window.__MAIN_ASKAR_DEBUG__ = {
+    getGame: () => game,
+    getSpriteSummary: () => spriteLoader.getLoadSummary(),
+    getGestureSummary: () => gestureLoader.getSummary(),
+    getGestureState: () => gestureState,
+    getCombatController: () => combatController,
+    getMatchFlow: () => matchFlow,
+    getFirebaseService: () => firebaseService,
+    enableDevMode: (on = true) => devTools?.setEnabled(on),
+  };
+
+  if (ui.navigation.currentScreen === 'arena') {
+    matchFlow.startLocalMatch();
+  }
+
+  ui.updateLoadingProgress(100, t(ui.settings.language, 'loading.ready'));
+  setTimeout(() => {
+    ui.hideLoadingOverlay();
+  }, 180);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bootstrap().catch((error) => {
+    console.error('[MainAskarOnline] Initialization error:', error);
+  });
+});

@@ -1,0 +1,117 @@
+/**
+ * MAIN ASKAR ONLINE — Character Entity Module (Phase 3)
+ * Combines centralized character configuration with the reusable AnimationController.
+ * Supports IDLE, WALK, READY, VICTORY, and DEFEAT states with clean arena bounds
+ * and hit-testing.
+ */
+
+import { GAME_CONFIG } from './config.js';
+import { CHARACTER_STATES, getCharacterConfig } from './character-config.js';
+import { AnimationController } from './animation-controller.js';
+
+export class Character {
+  /**
+   * @param {{ slotId: 'player1'|'player2', characterId: string, x: number, y: number }} arenaSlot
+   * @param {{
+   *   onStateChange?: (character: Character, nextState: string, prevState: string) => void,
+   *   onAnimationComplete?: (character: Character, state: string) => void
+   * }} [callbacks]
+   */
+  constructor(arenaSlot, callbacks = {}) {
+    const config = getCharacterConfig(arenaSlot.characterId);
+    if (!config) {
+      throw new Error(`Unknown characterId "${arenaSlot.characterId}" in CHARACTER_CATALOG.`);
+    }
+
+    this.id = arenaSlot.slotId; // 'player1' | 'player2'
+    this.characterId = config.id;
+    this.config = config;
+
+    this.name = config.name;
+    this.nameMs = config.nameMs;
+    this.callsign = config.callsign;
+    this.callsignMs = config.callsignMs;
+    this.color = config.color;
+    this.accentColor = config.accentColor;
+    this.badgeColor = config.badgeColor;
+    this.facing = config.defaultFacing; // 'right' | 'left'
+
+    // Ground-center anchor coordinates in logical 480x270 canvas space
+    this.x = arenaSlot.x;
+    this.y = arenaSlot.y;
+    this.renderWidth = config.renderWidth;
+    this.renderHeight = config.renderHeight;
+
+    // Reserved combat placeholders (inactive in Phase 3)
+    this.hp = GAME_CONFIG.futureRules.maxHealth;
+    this.ammo = 0;
+
+    // Reusable animation controller
+    this.animator = new AnimationController(config.animations, {
+      initialState: CHARACTER_STATES.IDLE,
+      onStateChange: (nextState, prevState) => {
+        callbacks.onStateChange?.(this, nextState, prevState);
+      },
+      onAnimationComplete: (finishedState) => {
+        callbacks.onAnimationComplete?.(this, finishedState);
+      },
+    });
+  }
+
+  get state() {
+    return this.animator.state;
+  }
+
+  setState(nextState, options = {}) {
+    return this.animator.setState(nextState, options);
+  }
+
+  setAnimationSpeed(multiplier) {
+    this.animator.setSpeedMultiplier(multiplier);
+  }
+
+  update(deltaMs) {
+    this.animator.update(deltaMs);
+  }
+
+  getAnimationSnapshot() {
+    return this.animator.getSnapshot();
+  }
+
+  /**
+   * Returns localized display name ('en' | 'ms').
+   */
+  getDisplayName(lang = 'en') {
+    return lang === 'ms' ? this.nameMs : this.name;
+  }
+
+  getDisplayCallsign(lang = 'en') {
+    return lang === 'ms' ? this.callsignMs : this.callsign;
+  }
+
+  /**
+   * Integer-aligned logical bounding box for pixel-perfect drawing & hit testing.
+   */
+  getBounds() {
+    const left = Math.round(this.x - this.renderWidth / 2);
+    const top = Math.round(this.y - this.renderHeight);
+    return {
+      left,
+      top,
+      width: this.renderWidth,
+      height: this.renderHeight,
+      right: left + this.renderWidth,
+      bottom: top + this.renderHeight,
+    };
+  }
+
+  containsPoint(logicalX, logicalY) {
+    const b = this.getBounds();
+    return (
+      logicalX >= b.left &&
+      logicalX <= b.right &&
+      logicalY >= b.top &&
+      logicalY <= b.bottom
+    );
+  }
+}
