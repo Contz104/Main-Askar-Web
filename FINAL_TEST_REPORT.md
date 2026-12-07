@@ -121,9 +121,19 @@ Because **MAIN ASKAR ONLINE** operates on a **100% free Firebase Spark Plan with
 
 ---
 
-## 9. Deployment Verification (GitHub Pages)
+## 9. Deployment Verification (GitHub Pages — Live HTTPS)
 
-*Pending live `v1.0.0` push & verification — updated immediately upon verifying `https://contz104.github.io/Main-Askar-Web/` in Step 5.*
+Verified directly against **https://contz104.github.io/Main-Askar-Web/** (`e2e_prod_verify.js` — **6/6 PASSED**):
+
+| Production Check | Status | Verified Result |
+| :--- | :---: | :--- |
+| Live HTTPS availability & `v1.0.0` release served | **PASS** | HTTP `200`, footer `STARLESS STUDIO • v1.0.0`, badge `RELEASE v1.0.0 • ONLINE 1v1`. |
+| Production dev tools strictly disabled | **PASS** | `window.__MAIN_ASKAR_DEBUG__` is `undefined` and `#dev-tools-panel` stays hidden even with `?dev=1` and `Ctrl+Shift+D`. |
+| Firebase Spark connection on deployed `contz104.github.io` HTTPS domain | **PASS** | Anonymous Auth + RTDB reached `CONNECTED` on both Desktop and Mobile Portrait sessions. |
+| Browser refresh recovery (`#settings` reload) | **PASS** | Clean reload back to `#settings` (`screen-settings`) with zero errors. |
+| Live 2-player online match via pure UI (Desktop `1280×820` + Mobile `390×844`) | **PASS** | Room `GHX5YU` created, joined, readied, started, played synchronized turn (`2/6` ammo on both clients), `mobileOverflowX=false`. |
+| Live End Game Request → `MATCH ENDED BY AGREEMENT` | **PASS** | Both clients transitioned cleanly to `MATCH ENDED BY AGREEMENT` (`NO WINNER`). |
+| Relative asset integrity & zero runtime errors | **PASS** | `0` failed requests (`HTTP 4xx/5xx`), `0` uncaught runtime exceptions. |
 
 ---
 
