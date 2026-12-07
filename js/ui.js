@@ -5,9 +5,9 @@
  * Join Room form validation, fullscreen control, and Phase 1 Arena HUD sync.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.11.0';
+import { GAME_CONFIG } from './config.js?v=1.0.0';
 import { NavigationManager } from './navigation.js?v=0.11.0';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.11.0';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=1.0.0';
 import { BGM_TRACKS } from './audio.js?v=0.10.0';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';

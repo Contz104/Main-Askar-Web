@@ -33,8 +33,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'HOW TO PLAY',
     'menu.settings': 'SETTINGS',
     'menu.about': 'ABOUT',
-    'menu.phaseBadge': 'PHASE 11 • UI POLISH & MOBILE',
-    'menu.footerNote': 'STARLESS STUDIO • v0.11.0',
+    'menu.phaseBadge': 'RELEASE v1.0.0 • ONLINE 1v1',
+    'menu.footerNote': 'STARLESS STUDIO • v1.0.0',
 
     // Play Hub
     'online.title': 'PLAY',
@@ -145,11 +145,13 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelVersion': 'VERSION',
     'about.labelGenre': 'GENRE',
     'about.labelPlatform': 'PLATFORM',
+    'about.labelDevices': 'SUPPORTED DEVICES',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.11.0',
-    'about.valGenre': 'Casual / Competitive',
+    'about.valVersion': '1.0.0',
+    'about.valGenre': 'Online Multiplayer Casual Game',
     'about.valPlatform': 'Web Browser',
+    'about.valDevices': 'Android, Desktop and Tablet',
 
     // Arena (Phase 3–5)
     'arena.prototype': 'LOCAL 1v1',
@@ -395,8 +397,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'CARA BERMAIN',
     'menu.settings': 'TETAPAN',
     'menu.about': 'TENTANG',
-    'menu.phaseBadge': 'FASA 11 • UI & MUDAH ALIH',
-    'menu.footerNote': 'STARLESS STUDIO • v0.11.0',
+    'menu.phaseBadge': 'KELUARAN v1.0.0 • ONLINE 1v1',
+    'menu.footerNote': 'STARLESS STUDIO • v1.0.0',
 
     // Play Hub
     'online.title': 'MAIN',
@@ -507,11 +509,13 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelVersion': 'VERSI',
     'about.labelGenre': 'GENRE',
     'about.labelPlatform': 'PLATFORM',
+    'about.labelDevices': 'PERANTI DISOKONG',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.11.0',
-    'about.valGenre': 'Kasual / Kompetitif',
+    'about.valVersion': '1.0.0',
+    'about.valGenre': 'Permainan Kasual Berbilang Pemain Dalam Talian',
     'about.valPlatform': 'Pelayar Web',
+    'about.valDevices': 'Android, Desktop & Tablet',
 
     // Arena (Phase 3–5)
     'arena.prototype': 'LOKAL 1v1',

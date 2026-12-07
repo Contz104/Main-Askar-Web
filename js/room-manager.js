@@ -352,10 +352,33 @@ export class RoomManager {
       this._emit();
       return { ok: true, roomCode, role: 'player2', room: this.currentRoom };
     } catch (err) {
-      const code = this._mapFirebaseError(err);
-      this.lastError = { code, message: err?.message || 'Failed to join room.' };
+      let code = this._mapFirebaseError(err);
+      let message = err?.message || 'Failed to join room.';
+      // If a concurrent join race caused Firebase Rules to reject player2 write, map cleanly to ROOM_FULL/CLOSED/STARTING
+      if (code === 'PERMISSION_DENIED') {
+        try {
+          const { ref, get } = ctx.sdk;
+          const latestSnap = await get(ref(ctx.db, `${DB_PATHS.ROOMS}/${roomCode}`));
+          if (latestSnap.exists()) {
+            const latest = latestSnap.val();
+            if (latest.status === ROOM_STATUSES.CLOSED) {
+              code = 'ROOM_CLOSED';
+              message = 'This room has been closed by the host.';
+            } else if (latest.status === ROOM_STATUSES.STARTING) {
+              code = 'ROOM_STARTING';
+              message = 'This match has already started.';
+            } else if (latest.players?.player2?.uid && latest.players.player2.uid !== ctx.uid) {
+              code = 'ROOM_FULL';
+              message = 'This room is already full (2/2 players).';
+            }
+          }
+        } catch {
+          // Keep original PERMISSION_DENIED code if re-read fails
+        }
+      }
+      this.lastError = { code, message };
       this._emit();
-      return { ok: false, code, message: this.lastError.message };
+      return { ok: false, code, message };
     } finally {
       this.isBusy = false;
       this._emit();

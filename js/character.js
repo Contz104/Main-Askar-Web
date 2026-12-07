@@ -5,7 +5,7 @@
  * and hit-testing.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.11.0';
+import { GAME_CONFIG } from './config.js?v=1.0.0';
 import { CHARACTER_STATES, getCharacterConfig } from './character-config.js?v=0.10.1';
 import { AnimationController } from './animation-controller.js';
 

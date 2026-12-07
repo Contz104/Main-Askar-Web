@@ -1,217 +1,192 @@
 # MAIN ASKAR ONLINE
 
-A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian childhood playground game **"Main Askar"**, designed for Android, Tablet, and Desktop web browsers with a **100% zero-cost** development and hosting architecture.
+> **A nostalgic 16-bit pixel-art Malaysian playground duel — free to play directly in your web browser.**
+
+**Play Live:** https://contz104.github.io/Main-Askar-Web/
 
 ---
 
-## Project Status
+## Release Information
 
-- **Current Phase:** Phase 11 — UI Polish & Mobile Optimization (`v0.11.0`)
-- **Developer:** Starless Studio
-- **Implemented:** Complete Phases 1–10 features + **Phase 11 UI Polish & Mobile Optimization**: unified 16-bit black/gold/dark-green visual design system across every screen, mobile-first responsive layouts for small Android phones (`360×640`), standard/large phones, landscape smartphones (`844×390`), tablets (`768×1024`), and desktops (`1280×820`) with `env(safe-area-inset-*)` and `100dvh` viewport support, touch ergonomics (`touch-action: manipulation`, accidental double-tap debounce, selection prevention on gameplay controls while preserving normal scrolling/inputs), accessible pixel-art confirmation dialogs (leaving Waiting Lobby, exiting active Online Match, resetting Settings), async button busy states, bounded loading-screen safety fallback (never stuck), high-contrast `:focus-visible` outlines, and `visibilitychange` + `visualViewport` mobile performance optimizations — 100% **Firebase Spark Free Plan**.
-- **Deferred to Future Phases:** Phase 12 final release QA & production launch checklist.
-
----
-
-## Strict Zero-Cost Architecture
-
-- **Frontend:** Vanilla HTML5, CSS3, ES6 JavaScript, HTML5 Canvas 2D API (zero paid libraries or build tools required).
-- **Fonts:** Free SIL Open Font License pixel typography (`Press Start 2P`, `VT323`) with crisp monospace offline fallback.
-- **Assets:** Original AI-generated & handcrafted pixel art + original synthesized chiptune `.wav` SFX.
-- **Hosting:** GitHub Pages (100% free static hosting, strictly relative asset paths).
-- **Backend Foundation:** Firebase Realtime Database + Anonymous Authentication on the **Spark (No-Cost / Free)** plan ONLY — **never** upgrade to Blaze, **never** enter payment/credit card details, **never** introduce paid APIs or paid dependencies.
+| Field | Details |
+| :--- | :--- |
+| **Game Title** | MAIN ASKAR ONLINE |
+| **Developer** | Starless Studio |
+| **Version** | `1.0.0` |
+| **Genre** | Online Multiplayer Casual Game |
+| **Platform** | Web Browser (Static HTML5 / Canvas 2D / ES6) |
+| **Supported Devices** | Android, Desktop and Tablet (Portrait & Landscape) |
+| **Languages** | English (`EN`) & Bahasa Melayu (`BM`) |
+| **Hosting & Backend** | GitHub Pages + Firebase Spark (Free Plan Only) |
 
 ---
 
-## Folder Structure
+## 1. Game Introduction
 
-```text
-main-askar-online/
-├── index.html
-├── database.rules.json         # Restrictive Firebase Realtime Database Security Rules
-├── css/
-│   └── style.css
-├── js/
-│   ├── main.js                 # App entry point & bootstrap
-│   ├── config.js               # Canvas settings, palette, relative asset manifest, fighter slots
-│   ├── asset-loader.js         # Preloader for images & retro audio with progress reporting
-│   ├── audio.js                # Phase 10 5-track BGM, 15+ SFX & 4-channel volume manager
-│   ├── vfx.js                  # Phase 10 lightweight pooled 16-bit pixel VFX & micro screen shake
-│   ├── turn-alert.js           # Phase 9.5 Bilingual Turn Voice Alert ("Your Turn!" / "Giliran Awak!")
-│   ├── i18n.js                 # Bilingual English & Bahasa Melayu translation dictionary
-│   ├── navigation.js           # Centralized screen navigation, History API back support & keyboard nav
-│   ├── character-config.js     # Centralized Red & Blue Soldier roster & animation definitions
-│   ├── sprite-loader.js        # Reusable transparent PNG sprite-sheet loader & frame extractor
-│   ├── animation-controller.js # State machine (IDLE, WALK, READY, VICTORY, DEFEAT) & loop timing
-│   ├── character.js            # Character entity combining config + AnimationController
-│   ├── gesture-config.js       # Configurable provisional gesture definitions (PISTOL/FIST/OPEN_HAND/DEFEND)
-│   ├── gesture-loader.js       # Reusable transparent PNG gesture loader with caching
-│   ├── gesture-state.js        # Per-player preview/confirm/cancel state, validation & debounce
-│   ├── gesture-renderer.js     # Pixel-perfect Canvas hand gesture callout renderer
-│   ├── gesture-ui.js           # Reusable mouse/touch/keyboard gesture selection bar
-│   ├── combat-config.js        # Centralized provisional combat rules & Best-of-3 balance
-│   ├── combat-resolver.js      # Deterministic action validation & combat resolution engine
-│   ├── combat-controller.js    # Centralized turn, player status & round/match manager
-│   ├── combat-ui.js            # Local 1v1 combat dock & live health/ammo/score HUD sync
-│   ├── match-flow.js           # Centralized local match lifecycle, intros, transitions & result flow
-│   ├── dev-tools.js            # Hidden developer testing mode (?dev=1 or Ctrl+Shift+D)
-│   ├── renderer.js             # Pixel-perfect Canvas 2D renderer (decoupled from UI)
-│   ├── game.js                 # Arena lifecycle, render loop & unified mouse/touch input
-│   ├── ui.js                   # Menu UI, Join Room validation, settings persistence, HUD & Firebase status sync
-│   ├── firebase-config.js      # Centralized Firebase Web SDK URLs, Spark config & DB paths
-│   ├── firebase.js             # Firebase Realtime Database service, Anonymous Auth & sync helpers
-│   ├── room-manager.js         # Phase 8 Online Room creation, joining, lobby, ready & presence sync
-│   └── online-match.js         # Phase 9 Real-time Online 1v1 Match sync, transactions & rematch
-├── assets/
-│   ├── characters/
-│   │   ├── player1-idle.png
-│   │   └── player2-idle.png
-│   ├── backgrounds/
-│   │   └── arena-padang.png
-│   ├── icons/
-│   │   ├── favicon.png
-│   │   ├── icon-ammo.png
-│   │   ├── icon-heart.png
-│   │   └── icon-shield.png
-│   ├── ui/
-│   │   └── logo-emblem.png
-│   └── audio/
-│       ├── ui-back.wav
-│       ├── ui-click.wav
-│       └── ui-start.wav
-└── README.md
-```
+**MAIN ASKAR ONLINE** revives the beloved Malaysian childhood hand-gesture game *"Main Askar"* played after school on kampung fields (*padang kampung*) and school corridors. Reimagined in an original 16-bit black, gold, and dark-green military-playground aesthetic, two rivals — **Red Soldier (P1)** and **Blue Soldier (P2)** — face off in a tense battle of rhythm, bluffing, ammo management, and split-second timing.
+
+No downloads, no accounts, and no paid servers required — open the link on your phone, tablet, or computer and start dueling immediately.
 
 ---
 
-## Running Locally
+## 2. Key Features
 
-Because the project uses standard ES6 modules (`type="module"`), serve the `main-askar-online/` directory with any free local static web server (do not open `index.html` directly via `file://`).
+- **Real-Time Online 1v1 Multiplayer:** Create a private 6-character Room Code and duel a friend live via Firebase Realtime Database (Spark Free Plan) with Anonymous Authentication.
+- **Local 1v1 Mode (100% Offline):** Play pass-and-play on a single device with an optional **Hide Preview (`SOROK PRATONTON`)** privacy toggle so Player 1's move stays hidden until both players lock in.
+- **Two Game Modes:** **Best of 3** (classic 3 HP tactical duel) and **Real Life Mode** (1 HP, 0 starting ammo, sudden-death 1-hit elimination).
+- **20-Second Synced Turn Timer & Auto-Action:** Keeps matches brisk — if time runs out, a valid random non-illegal action is selected automatically.
+- **Bilingual Turn Voice Alerts:** Spoken *"Your Turn!"* (English) or *"Giliran Awak!"* (Bahasa Melayu) alerts via Web Speech API + retro chime fallback.
+- **Original 16-Bit Pixel Art, Animations & VFX:** 9 animation states (`IDLE`, `WALK`, `READY`, `SHOOT`, `RELOAD`, `DEFEND`, `WAIT`, `VICTORY`, `DEFEAT`), muzzle sparks, projectile tracers, reload bursts, shield blocks, hit impact flashes, micro screen shake, and victory confetti.
+- **Original Retro Audio & 4-Channel Settings:** 5 contextual chiptune themes (Main Menu, Waiting Lobby, Battle, Victory, Defeat), 15+ SFX, independent Master / Music / SFX / Voice volume sliders, global Mute (`M`), and `localStorage` persistence.
+- **Fair Disconnect & End-Game Controls:** Firebase Presence disconnect detection with atomic **Claim Victory** (after a 3-second anti-flicker grace period) and voluntary **End Game Request** (Accept / Decline / 30s expiry — ends as `ENDED_BY_AGREEMENT` with no winner).
+- **Mobile-First Responsive UI:** Designed for small Android phones (`360×640`), large phones, landscape smartphones, tablets, and desktops with touch ergonomics, safe-area insets, and pixel-art confirmation dialogs.
 
-### Option 1: Python (built-in)
+---
+
+## 3. How to Play
+
+> *Note: Traditional Malaysian "Main Askar" rules vary by kampung and school. The current ruleset is clearly marked as provisional in the in-game How to Play guide.*
+
+Each turn, both players lock in one of four actions simultaneously before both moves are revealed:
+
+| Action | Effect | Notes |
+| :--- | :--- | :--- |
+| **SHOOT** (`TEMBAK`) | Spend `1` Ammo to deal `1` HP damage | Requires at least `1` Ammo. Hits unguarded opponents (`RELOAD` / `WAIT`). |
+| **RELOAD** (`ISI PELURU`) | Gain `+1` Ammo (up to `6` max) | Leaves you exposed if the opponent chooses `SHOOT`. |
+| **DEFEND** (`PERTAHAN`) | Block incoming `SHOOT` (`0` damage) | Costs `0` Ammo. |
+| **WAIT** (`TUNGGU`) | Pass turn without spending or gaining Ammo | Useful for baiting or reading your rival. |
+
+### Simultaneous Reveal Outcomes
+- **SHOOT vs RELOAD / WAIT:** Shooter lands a clean hit (`-1 HP`).
+- **SHOOT vs DEFEND:** Shot is blocked (`0 DMG`), shooter still spends `1` Ammo.
+- **SHOOT vs SHOOT:** Both players hit each other (`-1 HP` each). If both drop to `0 HP` simultaneously, it triggers a **Double KO** round draw!
+- **RELOAD vs RELOAD:** Both safely gain `+1` Ammo.
+
+---
+
+## 4. Game Modes
+
+1. **Best of 3 (`BEST_OF_3`)**
+   - Starting stats: **3 HP**, **1 Ammo** (max 6).
+   - First player to win **2 rounds** wins the match.
+2. **Real Life Mode (`REAL_LIFE`)**
+   - Starting stats: **1 HP**, **0 Ammo** (max 6).
+   - You must reload before you can shoot — **one clean hit wins immediately!**
+
+---
+
+## 5. Controls
+
+### Mobile & Tablet (Touch)
+- Tap any action card (**SHOOT**, **RELOAD**, **DEFEND**, **WAIT**) to select, then tap **CONFIRM ACTION** (or **CANCEL** to change your mind).
+- Built-in per-control double-tap protection prevents accidental duplicate clicks while keeping fast *Select → Confirm* taps instant.
+- Tap the top-right **SOUND: ON / MUTED** pill at any time to mute or unmute all audio.
+
+### Desktop (Mouse & Keyboard)
+- **Click** any menu button or action card.
+- **Arena Action Hotkeys:** `1` = Shoot, `2` = Reload, `3` = Defend, `4` = Wait, `Enter` = Confirm Action, `Backspace` / `C` = Cancel Selection.
+- **Navigation & Audio:** `Up` / `Down` arrows navigate menu buttons, `Escape` goes back or closes confirmation modals, and `M` toggles Global Master Mute.
+
+---
+
+## 6. Multiplayer Instructions
+
+1. From the **Main Menu**, tap **PLAY ONLINE**.
+2. **Player 1 (Host):** Tap **CREATE ROOM**, enter an optional callsign, choose **Best of 3** or **Real Life Mode**, and tap **CREATE PRIVATE ROOM**.
+3. Copy the 6-character **Room Code** using **COPY CODE** and share it with your friend.
+4. **Player 2 (Guest):** Tap **JOIN ROOM**, enter the 6-character Room Code (and optional callsign), and tap **JOIN ROOM**.
+5. Inside the **Waiting Lobby**, both players tap **READY UP**. Once both are ready, the Host taps **START MATCH**.
+6. During the match:
+   - Watch the active turn banner and **20-second timer** beside it.
+   - If an opponent disconnects (closes tab or loses internet), wait through the 3-second grace countdown and tap **CLAIM VICTORY** to finalize the match.
+   - To stop a friendly match peacefully, tap **END GAME** to send an **End Game Request** (expires in 30 seconds; opponent may **ACCEPT** or **DECLINE**).
+   - After a match ends, both players can tap **REMATCH** to start a fresh synced match immediately, or **RETURN TO MAIN MENU**.
+
+---
+
+## 7. Firebase Setup Overview (Spark Free Plan)
+
+**MAIN ASKAR ONLINE** uses a **100% zero-cost** static architecture:
+
+- **Hosting:** GitHub Pages (deployed automatically from `main` via `.github/workflows/static.yml`).
+- **Database:** Firebase Realtime Database on the **Spark (No-Cost) Plan**.
+- **Authentication:** Firebase **Anonymous Authentication** (no email/password or personal data collected).
+- **Security Rules:** Defined in [`database.rules.json`](./database.rules.json) and published in Firebase Console → Realtime Database → Rules.
+- **Authorized Domains:** Ensure your deployed GitHub Pages hostname (e.g. `<username>.github.io`) is listed under Firebase Console → Authentication → Settings → Authorized domains.
+- **Client Configuration:** Public web app configuration lives in [`js/firebase-config.js`](./js/firebase-config.js). **Never** commit service account JSON files, private keys, or admin secrets to this repository, and **never** upgrade to a paid plan unless intentionally desired.
+
+### Running Locally
+Because the project uses vanilla ES6 modules with strictly relative paths, no bundler or build step is required:
 
 ```bash
-cd main-askar-online
+# Serve the repository root with any static HTTP server, e.g.:
+npx serve .
+# or Python:
 python -m http.server 8080
 ```
 
-Then open `http://localhost:8080` in your browser.
-
-### Option 2: Node.js (`npx serve`)
-
-```bash
-cd main-askar-online
-npx serve . -l 8080
-```
-
-### Option 3: VS Code Live Server
-
-Open the `main-askar-online/` folder in VS Code and click **Go Live** on `index.html`.
-
 ---
 
-## Deploying to GitHub Pages (Free)
-
-All assets and scripts use relative paths (`./assets/...`, `./js/...`, `./css/...`) and require zero backend servers.
-
-1. Create a free repository on GitHub (e.g., `main-askar-online`).
-2. Push the contents of the `main-askar-online/` folder to the `main` branch so `index.html` is at the repository root (or inside `/docs` if preferred):
-   ```bash
-   cd main-askar-online
-   git init
-   git add .
-   git commit -m "Phase 1: Project Foundation"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/main-askar-online.git
-   git push -u origin main
-   ```
-3. On GitHub, open **Settings → Pages**.
-4. Under **Build and deployment → Source**, choose **Deploy from a branch**.
-5. Select branch `main` and folder `/ (root)` (or `/docs` if you placed files there), then click **Save**.
-6. Wait 1–2 minutes and open `https://<your-username>.github.io/main-askar-online/`.
-
----
-
-## Firebase Spark Plan Setup (100% Free — No Credit Card)
-
-> **STRICT ZERO-COST RULE:** Stay on the **Spark (No-cost)** plan at all times. Do **NOT** upgrade to Blaze, do **NOT** enable billing, and do **NOT** enter credit/debit card details. Local 1v1 gameplay works 100% offline even if you skip this setup.
-
-### Step 1: Create a Free Firebase Project
-1. Go to [Firebase Console](https://console.firebase.google.com/) and sign in with your Google account.
-2. Click **Create a project** (or **Add project**) and name it (e.g., `main-askar-online`).
-3. You may disable Google Analytics (optional, not required) and click **Create project**.
-4. Confirm in the bottom-left sidebar that your project shows **Spark (No-cost)**. Do **not** click Upgrade.
-
-### Step 2: Enable Anonymous Authentication
-1. In the left menu under **Product categories**, click **Security → Authentication** (or type `Authentication` in **Search for products** at the top left), then click **Get started**.
-2. Open the **Sign-in method** tab.
-3. Click **Anonymous**, toggle **Enable** ON, and click **Save**.
-4. *(For GitHub Pages)* Open **Authentication → Settings → Authorized domains**, click **Add domain**, and add `<your-username>.github.io` (keep `localhost` enabled for local testing).
-
-### Step 3: Create the Realtime Database (Spark Plan)
-1. In the left menu under **Product categories**, click **Databases & Storage → Realtime Database** (or search `Realtime Database`), then click **Create Database**.
-2. Pick the closest free region (e.g., **Singapore `asia-southeast1`** for Malaysia).
-3. Choose **Start in locked mode** and click **Enable**.
-4. Copy the HTTPS Database URL shown at the top (e.g., `https://<project-id>-default-rtdb.asia-southeast1.firebasedatabase.app`).
-
-### Step 4: Publish Restrictive Security Rules (`database.rules.json`)
-1. Open the **Rules** tab inside **Realtime Database**.
-2. Copy the entire contents of `database.rules.json` from this repository and paste it into the Rules editor.
-3. Click **Publish**.
-4. *(Recommended)* Open the **Rules Playground (Simulator)** in the Rules tab and verify:
-   - Unauthenticated read/write on `/players/testUid` → **Denied**.
-   - Authenticated (`uid: "userA"`) write to `/players/userA` with `{ displayName: "ASKAR-1", createdAt: 1700000000000, lastSeen: 1700000000000, status: "idle" }` → **Allowed**.
-   - Authenticated (`uid: "userA"`) write to `/players/userB` → **Denied**.
-
-### Step 5: Register Web App & Paste Public Config
-1. In the left menu, click **Settings → General** → scroll to **Your apps** → click the **Web (`</>`)** icon.
-2. Give it a nickname (e.g., `Main Askar Web`). Do **not** check Firebase Hosting (we use free GitHub Pages). Click **Register app**.
-3. Copy the `firebaseConfig` fields (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`) into `FIREBASE_WEB_CONFIG` inside `js/firebase-config.js`.
-   - *Security Note:* Firebase Web App config fields are public client identifiers (not private server secrets). Security is enforced by Anonymous Auth + `database.rules.json`. **Never** place Firebase Admin SDK service-account JSON keys in frontend code.
-4. Reload the game locally or push to GitHub Pages, open **Play Online**, and verify the Firebase Spark status bar changes from `DISCONNECTED` to `CONNECTED` with your Anonymous Session ID.
-
-### Minimal Realtime Database Schema (Spark-Efficient)
+## 8. Project Structure
 
 ```text
-/
-├── players/{uid}
-│   ├── displayName   (string, 1–24 chars)
-│   ├── createdAt     (number, immutable epoch ms)
-│   ├── lastSeen      (number, epoch ms)
-│   └── status        ('idle' | 'in_room' | 'in_match')
-├── presence/{uid}
-│   ├── online        (boolean, auto-removed via onDisconnect)
-│   ├── lastChanged   (number, epoch ms)
-│   └── currentRoomId (optional string, <= 12 chars)
-├── rooms/{roomCode}  (Phase 8 live private 1v1 rooms — max 2 players)
-│   ├── hostId        (string, immutable auth.uid)
-│   ├── status        ('WAITING' | 'READY' | 'STARTING' | 'CLOSED')
-│   ├── createdAt     (number, immutable epoch ms)
-│   ├── updatedAt     (number, epoch ms)
-│   ├── expiresAt     (number, immutable epoch ms)
-│   └── players/
-│       ├── player1/  { uid, displayName, role: 'host', ready, connected, joinedAt, lastSeen }
-│       └── player2/  { uid, displayName, role: 'guest', ready, connected, joinedAt, lastSeen }
-├── matches/{matchId} (Phase 9 real-time online 1v1 matches)
-    ├── roomCode, hostId, status ('ACTIVE'|'ROUND_OVER'|'MATCH_OVER'|'ABANDONED')
-    ├── roundNumber, turnNumber, actionSeq, currentTurnKey ('a0', 'a1', ...)
-    ├── roundStarter, activeTurn, roundWinner, matchWinner, rematchCount
-    ├── scores: { player1, player2 }
-    ├── players/{player1|player2}: { uid, displayName, health, maxHealth, ammo, maxAmmo, isDefending, currentAction, connected, disconnectedAt }
-    ├── stagedActions: { player1, player2 }
-    ├── turnActions/{seqKey}: { seq, turnNumber, roundNumber, actor, uid, action, submittedAt } (append-only, rule-validated)
-    ├── rematchRequests: { player1, player2 } (self-only booleans; both true required to reset match)
-    └── lastEvent: { seq, type, outcome, p1Action, p2Action, actor, target, damageDealt, ... }
+main-askar-online/
+├── index.html                  # Single-page multi-screen shell & semantic modals
+├── database.rules.json         # Restrictive Firebase Realtime Database Security Rules
+├── README.md                   # Public v1.0.0 documentation
+├── FINAL_TEST_REPORT.md        # Phase 12 QA, security & deployment verification report
+├── .github/workflows/
+│   └── static.yml              # Official GitHub Pages static deployment workflow
+├── css/
+│   └── style.css               # 16-bit retro Malaysian arcade & mobile-first responsive CSS
+├── js/
+│   ├── main.js                 # Entry point, asset preload safety net & production guards
+│   ├── config.js               # Global configuration, palette & relative asset manifest
+│   ├── i18n.js                 # Complete English (EN) & Bahasa Melayu (BM) dictionary
+│   ├── navigation.js           # Screen routing, History API back support & keyboard nav
+│   ├── ui.js                   # Menu, Lobby, Settings, Arena HUD & Confirmation Dialogs
+│   ├── game.js                 # Canvas loop, visibility pause & visualViewport resize
+│   ├── renderer.js             # Pixel-perfect 480×270 16:9 Canvas 2D renderer
+│   ├── character.js            # Character state machine & sprite animation controller
+│   ├── character-config.js     # Red Soldier (P1) & Blue Soldier (P2) animation roster
+│   ├── sprite-loader.js        # Transparent PNG sprite-sheet loader & frame slicer
+│   ├── animation-controller.js # Deterministic frame timing & non-looping action playback
+│   ├── gesture-config.js       # Hand gesture definitions & icons
+│   ├── gesture-loader.js       # Hand gesture PNG preloader
+│   ├── gesture-state.js        # Local/online hand gesture preview & reveal state
+│   ├── gesture-renderer.js     # Canvas hand gesture callout renderer
+│   ├── gesture-ui.js           # Reusable gesture selection UI
+│   ├── combat-config.js        # Best of 3 & Real Life Mode rules & balance
+│   ├── combat-resolver.js      # Deterministic simultaneous-reveal combat engine
+│   ├── combat-controller.js    # Local 1v1 combat state manager
+│   ├── combat-ui.js            # Combat HUD, per-control touch debounce & hotkeys
+│   ├── match-flow.js           # Local match intro, round transitions & result screens
+│   ├── vfx.js                  # Pooled 16-bit pixel VFX, floating popups & screen shake
+│   ├── audio.js                # 5-track Web Audio BGM, 15+ SFX & 4-channel volume mix
+│   ├── turn-alert.js           # Bilingual EN/BM spoken turn alerts + chime fallback
+│   ├── firebase-config.js      # Public Firebase Web SDK config (Spark Free Plan)
+│   ├── firebase.js             # Firebase RTDB, Anonymous Auth & Presence manager
+│   ├── room-manager.js         # Private Room Code lifecycle & Waiting Lobby sync
+│   ├── online-match.js         # Real-time 1v1 sync, 20s timer, Claim Victory & End Request
+│   └── dev-tools.js            # Local-only developer testing helper (disabled in prod)
+└── assets/                     # Original pixel-art sprites, UI icons, padang BG & retro WAVs (< 1 MB total)
 ```
 
 ---
 
-## Replacing Placeholder Assets
+## 9. Credits
 
-Every sprite, icon, and background is referenced through `GAME_CONFIG.assets` in `js/config.js`. To swap a placeholder with final artwork later, simply replace the corresponding PNG file using the same filename and transparent background dimensions:
+- **Concept, Direction & Production:** Starless Studio
+- **Pixel Art & Sprites:** Original 16-bit pixel art created specifically for MAIN ASKAR ONLINE
+- **Typography:** `Press Start 2P` and `VT323` (SIL Open Font License via Google Fonts, with monospace fallback)
+- **Audio & Chiptune Music:** Original Web Audio API synthesized retro chiptune soundtrack and sound effects
+- **Backend & Hosting:** Firebase Realtime Database (Spark Free Plan) & GitHub Pages
 
-- `assets/characters/player1-idle.png` — `96×96` PNG (transparent background, facing right)
-- `assets/characters/player2-idle.png` — `96×96` PNG (transparent background, facing left)
-- `assets/backgrounds/arena-padang.png` — `480×270` PNG (16:9 native pixel art)
-- `assets/ui/logo-emblem.png` — `64×64` PNG (transparent background)
-- `assets/icons/favicon.png` — `32×32` PNG (transparent background)
+---
+
+## 10. Version History
+
+- **`v1.0.0` (Phase 12 — Public Release):** Final QA audit, 3-session multiplayer stress & live Firebase Security Rules penetration testing, concurrent join-race `ROOM_FULL` error handling, production dev-tools gating, final documentation (`README.md`, `FINAL_TEST_REPORT.md`), and live GitHub Pages deployment verification.
+- **`v0.11.0` (Phase 11):** Mobile-first responsive polish (`360px`–`1280px` + landscape smartphones), safe-area insets, pixel-art confirmation dialogs, touch double-tap debounce, loading safety guards, and `visibilitychange` loop optimization.
+- **`v0.10.0` (Phase 10):** 9 character animations, custom Red/Blue Soldier action sprite sheets, pooled 16-bit pixel VFX, 5 BGM themes, 15+ SFX, and 4-channel audio volume controls.
+- **`v0.1.0` – `v0.9.8` (Phases 1–9.5):** Core Canvas arena, bilingual EN/BM UI, local simultaneous combat, Firebase Spark integration, private Room Codes, real-time 1v1 multiplayer, Best of 3 & Real Life Mode, 20-second turn timer, bilingual turn voice alerts, Disconnect Detection + Claim Victory, and Voluntary End Game Request.

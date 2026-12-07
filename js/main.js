@@ -5,7 +5,7 @@
  * Anonymous Auth foundation with live connection status indicators.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.11.0';
+import { GAME_CONFIG } from './config.js?v=1.0.0';
 import { listCharacterConfigs } from './character-config.js?v=0.10.1';
 import { listGestures } from './gesture-config.js';
 import { AssetLoader } from './asset-loader.js';
@@ -14,17 +14,22 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js?v=0.9.5';
-import { CombatUI } from './combat-ui.js?v=0.11.0';
+import { CombatUI } from './combat-ui.js?v=1.0.0';
 import { MatchFlowController } from './match-flow.js?v=0.10.0';
 import { DevToolsController } from './dev-tools.js';
 import { AudioManager } from './audio.js?v=0.10.0';
 import { TurnAlertManager } from './turn-alert.js?v=0.10.0';
-import { Game } from './game.js?v=0.11.0';
-import { UIController } from './ui.js?v=0.11.0';
+import { Game } from './game.js?v=1.0.0';
+import { UIController } from './ui.js?v=1.0.0';
 import { firebaseService } from './firebase.js';
-import { RoomManager } from './room-manager.js?v=0.9.8';
+import { RoomManager } from './room-manager.js?v=1.0.0';
 import { OnlineMatchManager } from './online-match.js?v=0.10.0';
-import { t } from './i18n.js?v=0.11.0';
+import { t } from './i18n.js?v=1.0.0';
+
+const IS_LOCAL_DEV =
+  window.location.hostname === '127.0.0.1' ||
+  window.location.hostname === 'localhost' ||
+  window.location.protocol === 'file:';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -269,9 +274,9 @@ async function bootstrap() {
     });
   }
 
-  // Mount Hidden Developer Testing Mode (strictly hidden unless ?dev=1 or Ctrl+Shift+D)
+  // Developer Testing Mode: strictly disabled in production (local dev hosts only)
   const devPanel = document.getElementById('dev-tools-panel');
-  if (devPanel) {
+  if (devPanel && IS_LOCAL_DEV) {
     devTools = new DevToolsController({ panel: devPanel, matchFlow });
   }
 
@@ -357,21 +362,23 @@ async function bootstrap() {
   combatUI?.sync(combatController.getSnapshot(), null);
   game.renderOnce();
 
-  // Read-only debug & developer testing handle
-  window.__MAIN_ASKAR_DEBUG__ = {
-    getGame: () => game,
-    getAudioManager: () => audioManager,
-    getSpriteSummary: () => spriteLoader.getLoadSummary(),
-    getGestureSummary: () => gestureLoader.getSummary(),
-    getGestureState: () => gestureState,
-    getCombatController: () => combatController,
-    getMatchFlow: () => matchFlow,
-    getFirebaseService: () => firebaseService,
-    getRoomManager: () => roomManager,
-    getOnlineMatch: () => onlineMatch,
-    getTurnAlert: () => turnAlert,
-    enableDevMode: (on = true) => devTools?.setEnabled(on),
-  };
+  // Developer testing handle: strictly disabled in production builds
+  if (IS_LOCAL_DEV) {
+    window.__MAIN_ASKAR_DEBUG__ = {
+      getGame: () => game,
+      getAudioManager: () => audioManager,
+      getSpriteSummary: () => spriteLoader.getLoadSummary(),
+      getGestureSummary: () => gestureLoader.getSummary(),
+      getGestureState: () => gestureState,
+      getCombatController: () => combatController,
+      getMatchFlow: () => matchFlow,
+      getFirebaseService: () => firebaseService,
+      getRoomManager: () => roomManager,
+      getOnlineMatch: () => onlineMatch,
+      getTurnAlert: () => turnAlert,
+      enableDevMode: (on = true) => devTools?.setEnabled(on),
+    };
+  }
 
   if (ui.navigation.currentScreen === 'arena') {
     matchFlow.startLocalMatch();

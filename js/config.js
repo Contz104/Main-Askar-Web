@@ -1,5 +1,5 @@
 /**
- * MAIN ASKAR ONLINE — Global Configuration (Phase 11: UI Polish & Mobile Optimization)
+ * MAIN ASKAR ONLINE — Global Configuration (Release v1.0.0)
  * All asset paths are strictly relative for GitHub Pages static hosting.
  */
 
@@ -7,10 +7,11 @@ export const GAME_CONFIG = Object.freeze({
   title: 'MAIN ASKAR ONLINE',
   developer: 'Starless Studio',
   subtitle: 'PERTARUNGAN PADANG KAMPUNG',
-  version: '0.11.0',
-  genre: 'Casual / Competitive',
+  version: '1.0.0',
+  genre: 'Online Multiplayer Casual Game',
   platform: 'Web Browser',
-  phase: 'PHASE 11 — UI POLISH & MOBILE OPTIMIZATION',
+  supportedDevices: 'Android, Desktop and Tablet',
+  phase: 'RELEASE v1.0.0',
 
   // Internal pixel-art canvas resolution (16:9 widescreen, 16-bit native scale)
   canvas: Object.freeze({

@@ -6,9 +6,9 @@
  * Phase 3 Scope: Character sprite & animation system ONLY (no combat/multiplayer yet).
  */
 
-import { GAME_CONFIG } from './config.js?v=0.11.0';
-import { Character } from './character.js?v=0.11.0';
-import { Renderer } from './renderer.js?v=0.11.0';
+import { GAME_CONFIG } from './config.js?v=1.0.0';
+import { Character } from './character.js?v=1.0.0';
+import { Renderer } from './renderer.js?v=1.0.0';
 import { VfxManager } from './vfx.js?v=0.10.0';
 
 export class Game {
