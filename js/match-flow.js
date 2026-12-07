@@ -10,6 +10,7 @@
 
 import { CHARACTER_STATES } from './character-config.js';
 import { COMBAT_PHASES, getCombatActionDef } from './combat-config.js';
+import { BGM_TRACKS } from './audio.js?v=0.10.0';
 
 export const FLOW_STATES = Object.freeze({
   IDLE_MENU: 'IDLE_MENU',
@@ -245,12 +246,35 @@ export class MatchFlowController {
         this.gestureState.confirm('player2', { bypassDebounce: true });
       }
 
-      // Phase 9.5: Play crisp character action animations (SHOOT / RELOAD / DEFEND / WAIT -> IDLE)
+      // Phase 10: Play crisp combat action SFX + synchronized animations & pixel VFX
+      const p1Act = event.p1Action;
+      const p2Act = event.p2Action;
+      if (p1Act === 'SHOOT' || p2Act === 'SHOOT') {
+        this.audio?.playSfx('shoot');
+      } else if (p1Act === 'RELOAD' || p2Act === 'RELOAD') {
+        this.audio?.playSfx('reload');
+      } else if (p1Act === 'DEFEND' || p2Act === 'DEFEND') {
+        this.audio?.playSfx('defend');
+      }
+      if (event.outcome === 'SHOT_BLOCKED') {
+        setTimeout(() => this.audio?.playSfx('block'), 120);
+      } else if (
+        event.outcome === 'SHOT_HIT' ||
+        event.outcome === 'SHOT_REDUCED' ||
+        event.outcome === 'DOUBLE_HIT' ||
+        event.outcome === 'DOUBLE_KO'
+      ) {
+        setTimeout(() => this.audio?.playSfx('damage'), 140);
+      }
+
       const endsNow = snap.phase === COMBAT_PHASES.MATCH_OVER || snap.phase === COMBAT_PHASES.ROUND_OVER;
-      if (game?.playActionAnimations && (event.p1Action || event.p2Action)) {
+      if (game?.playActionAnimations && (p1Act || p2Act)) {
         game.playActionAnimations({
-          p1Action: event.p1Action,
-          p2Action: event.p2Action,
+          p1Action: p1Act,
+          p2Action: p2Act,
+          outcome: event.outcome,
+          target: event.target,
+          damageDealt: event.damageDealt,
           durationMs: 780,
           returnToIdle: !endsNow,
         });
@@ -269,6 +293,7 @@ export class MatchFlowController {
     if (event?.type === 'ROUND_STARTED') {
       this._clearAllTimers();
       this._clearArenaGestures();
+      game?.clearVfx?.();
       this.isTransitionLocked = false;
       this.showRoundOverlay = false;
       this.flowState = FLOW_STATES.PLAYER_TURN;
@@ -279,6 +304,7 @@ export class MatchFlowController {
 
     if (event?.type === 'MATCH_RESTARTED') {
       this._clearArenaGestures();
+      game?.clearVfx?.();
       if (game && this.flowState !== FLOW_STATES.MATCH_INTRO) {
         this._syncCharactersForTurn();
       }
@@ -333,9 +359,11 @@ export class MatchFlowController {
     this._emit();
 
     // Let Victory & Defeat animations play visibly before transitioning to Match Result Screen
+    this.audio?.playSfx('victory');
     this._schedule(() => {
       this.isTransitionLocked = false;
       this.flowState = FLOW_STATES.MATCH_RESULT;
+      this.audio?.setBgmTrack?.(BGM_TRACKS.VICTORY, { restart: true });
       this.navigation.goTo('match-result');
       this._emit();
     }, this.matchResultDelayMs);
@@ -345,6 +373,7 @@ export class MatchFlowController {
     const game = this.getGame();
     if (!game || !winnerSlot) return;
     game.setActiveTurn(null);
+    game.triggerVictoryDefeatVfx?.(winnerSlot);
     if (winnerSlot === 'draw') {
       game.setCharacterState('both', CHARACTER_STATES.DEFEAT);
       return;

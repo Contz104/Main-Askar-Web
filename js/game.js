@@ -6,9 +6,10 @@
  * Phase 3 Scope: Character sprite & animation system ONLY (no combat/multiplayer yet).
  */
 
-import { GAME_CONFIG } from './config.js?v=0.9.5';
-import { Character } from './character.js?v=0.9.5';
-import { Renderer } from './renderer.js?v=0.9.5';
+import { GAME_CONFIG } from './config.js?v=0.10.0';
+import { Character } from './character.js?v=0.10.0';
+import { Renderer } from './renderer.js?v=0.10.0';
+import { VfxManager } from './vfx.js?v=0.10.0';
 
 export class Game {
   /**
@@ -38,6 +39,7 @@ export class Game {
     this.onCharacterStateChange = onCharacterStateChange || null;
 
     this.renderer = new Renderer(canvas, assetLoader, spriteLoader, gestureLoader);
+    this.vfx = new VfxManager();
 
     const charCallbacks = {
       onStateChange: (character, nextState) => {
@@ -142,10 +144,20 @@ export class Game {
   }
 
   /**
-   * Phase 9.5: Play synchronized combat action animations (SHOOT, RELOAD, DEFEND, WAIT)
-   * on Player 1 and Player 2, then automatically return both characters to IDLE.
+   * Phase 9.5 & 10: Play synchronized combat action animations (SHOOT, RELOAD, DEFEND, WAIT)
+   * + pixel VFX particles (muzzle sparks, reload energy, shield block, hit impact & screen shake),
+   * then automatically return both characters to IDLE.
    */
-  playActionAnimations({ p1Action, p2Action, durationMs = 780, returnToIdle = true, onComplete = null }) {
+  playActionAnimations({
+    p1Action,
+    p2Action,
+    outcome = null,
+    target = null,
+    damageDealt = 0,
+    durationMs = 780,
+    returnToIdle = true,
+    onComplete = null,
+  }) {
     if (this._actionAnimTimer) {
       clearTimeout(this._actionAnimTimer);
       this._actionAnimTimer = null;
@@ -153,10 +165,39 @@ export class Game {
 
     if (p1Action) {
       this.player1.playActionAnimation(p1Action, durationMs);
+      const b1 = this.player1.getBounds();
+      const midY1 = Math.round(b1.top + b1.height * 0.48);
+      if (p1Action === 'SHOOT') this.vfx.spawnShootSparks(this.player1.x + 28, midY1, 1);
+      else if (p1Action === 'RELOAD') this.vfx.spawnReloadSparks(this.player1.x, midY1);
     }
     if (p2Action) {
       this.player2.playActionAnimation(p2Action, durationMs);
+      const b2 = this.player2.getBounds();
+      const midY2 = Math.round(b2.top + b2.height * 0.48);
+      if (p2Action === 'SHOOT') this.vfx.spawnShootSparks(this.player2.x - 28, midY2, -1);
+      else if (p2Action === 'RELOAD') this.vfx.spawnReloadSparks(this.player2.x, midY2);
     }
+
+    // Impact / Block pixel VFX timed cleanly with projectile arrival
+    if (outcome === 'SHOT_HIT' || outcome === 'SHOT_REDUCED') {
+      const victim = target === 'player1' ? this.player1 : this.player2;
+      const vb = victim.getBounds();
+      this.vfx.spawnHitImpact(victim.x, Math.round(vb.top + vb.height * 0.48), damageDealt || 1);
+      victim.triggerHitFlash(300);
+    } else if (outcome === 'DOUBLE_HIT' || outcome === 'DOUBLE_KO') {
+      const b1 = this.player1.getBounds();
+      const b2 = this.player2.getBounds();
+      this.vfx.spawnHitImpact(this.player1.x, Math.round(b1.top + b1.height * 0.48), damageDealt || 1);
+      this.vfx.spawnHitImpact(this.player2.x, Math.round(b2.top + b2.height * 0.48), damageDealt || 1);
+      this.player1.triggerHitFlash(300);
+      this.player2.triggerHitFlash(300);
+    } else if (outcome === 'SHOT_BLOCKED') {
+      const defender = target === 'player1' ? this.player1 : this.player2;
+      const db = defender.getBounds();
+      const dir = defender.facing === 'right' ? 1 : -1;
+      this.vfx.spawnShieldBlock(defender.x + dir * 22, Math.round(db.top + db.height * 0.48), dir);
+    }
+
     this.renderOnce();
 
     this._actionAnimTimer = setTimeout(() => {
@@ -172,6 +213,30 @@ export class Game {
     }, durationMs);
   }
 
+  /**
+   * Trigger victory confetti & defeat puff pixel VFX cleanly without touching combat state.
+   */
+  triggerVictoryDefeatVfx(winnerSlot) {
+    if (!winnerSlot || winnerSlot === 'none') return;
+    if (winnerSlot === 'draw') {
+      this.vfx.spawnDefeatPuff(this.player1.x, this.player1.y);
+      this.vfx.spawnDefeatPuff(this.player2.x, this.player2.y);
+      return;
+    }
+    const winner = winnerSlot === 'player1' ? this.player1 : this.player2;
+    const loser = winnerSlot === 'player1' ? this.player2 : this.player1;
+    this.vfx.spawnVictoryConfetti(winner.x, winner.y, winner.accentColor);
+    this.vfx.spawnDefeatPuff(loser.x, loser.y);
+  }
+
+  setCountdownWarning(active) {
+    this.vfx.setCountdownWarning(active);
+  }
+
+  clearVfx() {
+    this.vfx.clear();
+  }
+
   getCharacter(slotId) {
     return slotId === 'player1' ? this.player1 : slotId === 'player2' ? this.player2 : null;
   }
@@ -183,6 +248,7 @@ export class Game {
       hoveredId: this.hoveredId,
       activeTurnId: this.activeTurnId,
       gestures: this.gestureState ? this.gestureState.getMatchSnapshot() : null,
+      vfx: this.vfx,
       elapsedMs: this.elapsedMs,
     });
   }
@@ -197,6 +263,7 @@ export class Game {
     for (const character of this.characters) {
       character.update(deltaMs);
     }
+    this.vfx.update(deltaMs);
 
     this.renderOnce();
     this.rafId = window.requestAnimationFrame(this._boundLoop);

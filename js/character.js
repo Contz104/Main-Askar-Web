@@ -5,7 +5,7 @@
  * and hit-testing.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.9.5';
+import { GAME_CONFIG } from './config.js?v=0.10.0';
 import { CHARACTER_STATES, getCharacterConfig } from './character-config.js?v=0.9.5';
 import { AnimationController } from './animation-controller.js';
 
@@ -46,8 +46,10 @@ export class Character {
     this.hp = GAME_CONFIG.futureRules.maxHealth;
     this.ammo = 0;
 
-    // Phase 9.5 active combat action visual effect state (SHOOT, RELOAD, DEFEND, WAIT)
+    // Phase 9.5 & 10 active combat action visual effect + hit-flash state
     this.actionEffect = null; // { type, elapsedMs, durationMs }
+    this.hitFlashMs = 0;
+    this.hitFlashDurationMs = 280;
 
     // Reusable animation controller
     this.animator = new AnimationController(config.animations, {
@@ -100,18 +102,26 @@ export class Character {
     this.actionEffect = null;
   }
 
+  triggerHitFlash(durationMs = 280) {
+    this.hitFlashDurationMs = Math.max(120, Number(durationMs) || 280);
+    this.hitFlashMs = this.hitFlashDurationMs;
+  }
+
   setAnimationSpeed(multiplier) {
     this.animator.setSpeedMultiplier(multiplier);
   }
 
   update(deltaMs) {
     this.animator.update(deltaMs);
+    const safeDelta = Math.max(0, Math.min(100, Number(deltaMs) || 0));
     if (this.actionEffect) {
-      const safeDelta = Math.max(0, Math.min(100, Number(deltaMs) || 0));
       this.actionEffect.elapsedMs += safeDelta;
       if (this.actionEffect.elapsedMs >= this.actionEffect.durationMs) {
         this.actionEffect = null;
       }
+    }
+    if (this.hitFlashMs > 0) {
+      this.hitFlashMs = Math.max(0, this.hitFlashMs - safeDelta);
     }
   }
 

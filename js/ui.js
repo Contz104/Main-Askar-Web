@@ -5,9 +5,10 @@
  * Join Room form validation, fullscreen control, and Phase 1 Arena HUD sync.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.9.5';
+import { GAME_CONFIG } from './config.js?v=0.10.0';
 import { NavigationManager } from './navigation.js?v=0.9.8';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.9.8';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.10.0';
+import { BGM_TRACKS } from './audio.js?v=0.10.0';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';
 
@@ -144,11 +145,16 @@ export class UIController {
       lobbyP2Ready: document.getElementById('lobby-p2-ready'),
       lobbyNoticeBanner: document.getElementById('lobby-notice-banner'),
 
-      // Settings (4 focused controls)
+      // Settings (4 independent volume sliders + mute + language + voice alert + fullscreen)
+      settingMaster: document.getElementById('setting-master'),
+      settingMasterValue: document.getElementById('setting-master-value'),
+      btnSettingsMute: document.getElementById('btn-settings-mute'),
       settingBgm: document.getElementById('setting-bgm'),
       settingBgmValue: document.getElementById('setting-bgm-value'),
       settingSfx: document.getElementById('setting-sfx'),
       settingSfxValue: document.getElementById('setting-sfx-value'),
+      settingVoice: document.getElementById('setting-voice'),
+      settingVoiceValue: document.getElementById('setting-voice-value'),
       langButtons: document.querySelectorAll('.lang-btn[data-lang]'),
       alertLangButtons: document.querySelectorAll('.alert-lang-btn[data-alert-lang]'),
       btnTestTurnAlert: document.getElementById('btn-test-turn-alert'),
@@ -185,6 +191,7 @@ export class UIController {
       roundOverlayScore: document.getElementById('round-overlay-score'),
       btnOverlayNextRound: document.getElementById('btn-overlay-next-round'),
 
+      resultPanel: document.querySelector('#screen-match-result .match-result-panel'),
       resultHeading: document.getElementById('match-result-heading'),
       resultSubtitle: document.getElementById('match-result-subtitle'),
       resultWinnerName: document.getElementById('result-winner-name'),
@@ -237,8 +244,10 @@ export class UIController {
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
 
+      const master = Number(parsed.masterVolume);
       const bgm = Number(parsed.bgmVolume);
       const sfx = Number(parsed.sfxVolume);
+      const voice = Number(parsed.voiceVolume);
       const lang = SUPPORTED_LANGUAGES.includes(parsed.language)
         ? parsed.language
         : defaults.language;
@@ -247,8 +256,10 @@ export class UIController {
         : lang;
 
       return {
+        masterVolume: Number.isFinite(master) ? Math.max(0, Math.min(100, Math.round(master))) : defaults.masterVolume,
         bgmVolume: Number.isFinite(bgm) ? Math.max(0, Math.min(100, Math.round(bgm))) : defaults.bgmVolume,
         sfxVolume: Number.isFinite(sfx) ? Math.max(0, Math.min(100, Math.round(sfx))) : defaults.sfxVolume,
+        voiceVolume: Number.isFinite(voice) ? Math.max(0, Math.min(100, Math.round(voice))) : defaults.voiceVolume,
         language: lang,
         turnAlertLang: alertLang,
         muted: Boolean(parsed.muted),
@@ -267,12 +278,20 @@ export class UIController {
   }
 
   _applySettings() {
-    // 1. Sync audio volumes & master mute state
+    // 1. Sync all 4 independent audio volume channels & master mute state
+    this.audio.setMasterVolume?.(this.settings.masterVolume);
     this.audio.setBgmVolume(this.settings.bgmVolume);
     this.audio.setSfxVolume(this.settings.sfxVolume);
+    this.audio.setVoiceVolume?.(this.settings.voiceVolume);
     this.audio.setMuted(Boolean(this.settings.muted));
     this._syncMuteButton();
 
+    if (this.elements.settingMaster) {
+      this.elements.settingMaster.value = String(this.settings.masterVolume);
+    }
+    if (this.elements.settingMasterValue) {
+      this.elements.settingMasterValue.textContent = `${this.settings.masterVolume}%`;
+    }
     if (this.elements.settingBgm) {
       this.elements.settingBgm.value = String(this.settings.bgmVolume);
     }
@@ -284,6 +303,12 @@ export class UIController {
     }
     if (this.elements.settingSfxValue) {
       this.elements.settingSfxValue.textContent = `${this.settings.sfxVolume}%`;
+    }
+    if (this.elements.settingVoice) {
+      this.elements.settingVoice.value = String(this.settings.voiceVolume);
+    }
+    if (this.elements.settingVoiceValue) {
+      this.elements.settingVoiceValue.textContent = `${this.settings.voiceVolume}%`;
     }
 
     // 2. Sync language & turn voice alert buttons, translate entire DOM
@@ -299,9 +324,6 @@ export class UIController {
     });
     applyTranslations(this.settings.language);
     this.onTurnAlertLangChange?.(this.settings.turnAlertLang);
-    if (this._reconnectSessionInfo) {
-      this.showReconnectBanner(this._reconnectSessionInfo);
-    }
 
     // 3. Sync dynamic localized controls (Fullscreen, Arena Guides, Arena HUD, Gesture UI)
     this._syncFullscreenButton();
@@ -466,11 +488,8 @@ export class UIController {
     });
 
     this.elements.btnLobbyReady?.addEventListener('click', async () => {
-      this.audio.playSfx('uiClick');
       const res = await this.onToggleReady?.();
-      if (res && !res.ok) {
-        this.audio.playSfx('uiError');
-      }
+      this.audio.playSfx(res?.ok ? 'playerReady' : 'uiError');
     });
 
     this.elements.btnLobbyStart?.addEventListener('click', async () => {
@@ -496,7 +515,7 @@ export class UIController {
 
     this.elements.btnEndMatch?.addEventListener('click', async () => {
       const res = await this.onRequestEndGame?.();
-      this.audio.playSfx(res?.ok ? 'uiClick' : 'uiError');
+      this.audio.playSfx(res?.ok ? 'endRequest' : 'uiError');
     });
 
     this.elements.btnEndReqAccept?.addEventListener('click', async () => {
@@ -550,6 +569,20 @@ export class UIController {
       }
     });
 
+    // Settings: Master Volume slider & Settings Mute button
+    this.elements.settingMaster?.addEventListener('input', (event) => {
+      this.settings.masterVolume = Number(event.target.value);
+      this._saveSettings();
+      this._applySettings();
+      this._flashSettingsMessage(t(this.settings.language, 'settings.saved'));
+    });
+    this.elements.settingMaster?.addEventListener('change', () => {
+      this.audio.playSfx('uiClick');
+    });
+    this.elements.btnSettingsMute?.addEventListener('click', () => {
+      this._toggleGlobalMute();
+    });
+
     // Settings: BGM Volume slider
     this.elements.settingBgm?.addEventListener('input', (event) => {
       this.settings.bgmVolume = Number(event.target.value);
@@ -567,6 +600,17 @@ export class UIController {
     });
     this.elements.settingSfx?.addEventListener('change', () => {
       this.audio.playSfx('uiClick');
+    });
+
+    // Settings: Voice Volume slider
+    this.elements.settingVoice?.addEventListener('input', (event) => {
+      this.settings.voiceVolume = Number(event.target.value);
+      this._saveSettings();
+      this._applySettings();
+      this._flashSettingsMessage(t(this.settings.language, 'settings.saved'));
+    });
+    this.elements.settingVoice?.addEventListener('change', () => {
+      this.onTestTurnAlert?.();
     });
 
     // Settings: Fullscreen toggle
@@ -619,6 +663,15 @@ export class UIController {
       this.onLeaveRoom?.();
     }
 
+    // Phase 10: Smooth contextual BGM theme switching per screen
+    if (nextScreen === 'arena') {
+      this.audio.setBgmTrack?.(BGM_TRACKS.BATTLE);
+    } else if (nextScreen === 'lobby') {
+      this.audio.setBgmTrack?.(BGM_TRACKS.LOBBY);
+    } else if (nextScreen !== 'match-result') {
+      this.audio.setBgmTrack?.(BGM_TRACKS.MENU);
+    }
+
     // Clear stale Create/Join Room feedback when entering those screens
     if (nextScreen === 'create-room' && this.elements.createRoomFeedback) {
       this.elements.createRoomFeedback.textContent = '';
@@ -669,7 +722,7 @@ export class UIController {
         gameMode: this.selectedCreateMode,
       });
       if (res?.ok) {
-        this.audio.playSfx('uiStart');
+        this.audio.playSfx('roomCreate');
         this.navigation.goTo('lobby');
       } else {
         this.audio.playSfx('uiError');
@@ -723,7 +776,7 @@ export class UIController {
     try {
       const res = await this.onJoinRoom?.(code, { displayName });
       if (res?.ok) {
-        this.audio.playSfx('uiStart');
+        this.audio.playSfx('playerJoin');
         this.navigation.goTo('lobby');
       } else {
         input.classList.add('is-invalid');
@@ -964,7 +1017,7 @@ export class UIController {
   _toggleGlobalMute() {
     this.settings.muted = !Boolean(this.settings.muted);
     this._saveSettings();
-    this.audio.setMuted(this.settings.muted);
+    this.audio.setMuted(this.settings.muted, { fromUser: true });
     this._syncMuteButton();
     if (!this.settings.muted) {
       this.audio.playSfx('uiClick');
@@ -986,6 +1039,11 @@ export class UIController {
     }
     if (this.elements.globalMuteLabel) {
       this.elements.globalMuteLabel.textContent = t(lang, isMuted ? 'audio.muted' : 'audio.soundOn');
+    }
+    if (this.elements.btnSettingsMute) {
+      this.elements.btnSettingsMute.textContent = t(lang, isMuted ? 'settings.unmuteBtn' : 'settings.muteBtn');
+      this.elements.btnSettingsMute.classList.toggle('is-selected', isMuted);
+      this.elements.btnSettingsMute.setAttribute('aria-pressed', String(isMuted));
     }
   }
 
@@ -1316,6 +1374,17 @@ export class UIController {
       const totalSec = Math.max(1, Math.round(flowSnap.durationMs / 1000));
       const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
       const secs = String(totalSec % 60).padStart(2, '0');
+
+      if (this.elements.resultPanel) {
+        this.elements.resultPanel.classList.remove('is-victory', 'is-defeat', 'is-agreement');
+        if (online?.endedByAgreement) {
+          this.elements.resultPanel.classList.add('is-agreement');
+        } else if (online?.localLost) {
+          this.elements.resultPanel.classList.add('is-defeat');
+        } else if (combat.matchWinner) {
+          this.elements.resultPanel.classList.add('is-victory');
+        }
+      }
 
       if (this.elements.resultHeading) {
         if (online?.endedByAgreement) {

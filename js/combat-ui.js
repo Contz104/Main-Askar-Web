@@ -10,7 +10,7 @@ import {
   COMBAT_PHASES,
   listCombatActions,
 } from './combat-config.js';
-import { t } from './i18n.js?v=0.9.8';
+import { t } from './i18n.js?v=0.10.0';
 
 export class CombatUI {
   /**

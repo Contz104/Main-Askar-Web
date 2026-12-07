@@ -5,7 +5,7 @@
  * Anonymous Auth foundation with live connection status indicators.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.9.5';
+import { GAME_CONFIG } from './config.js?v=0.10.0';
 import { listCharacterConfigs } from './character-config.js?v=0.9.5';
 import { listGestures } from './gesture-config.js';
 import { AssetLoader } from './asset-loader.js';
@@ -14,17 +14,17 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js?v=0.9.5';
-import { CombatUI } from './combat-ui.js?v=0.9.8';
-import { MatchFlowController } from './match-flow.js?v=0.9.6';
+import { CombatUI } from './combat-ui.js?v=0.10.0';
+import { MatchFlowController } from './match-flow.js?v=0.10.0';
 import { DevToolsController } from './dev-tools.js';
-import { AudioManager } from './audio.js?v=0.9.5';
-import { TurnAlertManager } from './turn-alert.js?v=0.9.5';
-import { Game } from './game.js?v=0.9.5';
-import { UIController } from './ui.js?v=0.9.8';
+import { AudioManager } from './audio.js?v=0.10.0';
+import { TurnAlertManager } from './turn-alert.js?v=0.10.0';
+import { Game } from './game.js?v=0.10.0';
+import { UIController } from './ui.js?v=0.10.0';
 import { firebaseService } from './firebase.js';
 import { RoomManager } from './room-manager.js?v=0.9.8';
-import { OnlineMatchManager } from './online-match.js?v=0.9.8';
-import { t } from './i18n.js?v=0.9.8';
+import { OnlineMatchManager } from './online-match.js?v=0.10.0';
+import { t } from './i18n.js?v=0.10.0';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -168,12 +168,24 @@ async function bootstrap() {
     },
   });
 
-  // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start -> Phase 9 Arena handoff)
+  // Phase 8 & 10: Online Room Manager with join/disconnect SFX & single-entry Arena handoff
   let lastAutoEnteredMatchId = null;
+  let lastLobbyHadP2 = false;
+  let lastLobbyBothConnected = false;
   roomManager = new RoomManager({
     firebaseService,
     onRoomChange: (lobbySnap) => {
       ui.syncLobbyUI(lobbySnap);
+      const hasP2 = Boolean(lobbySnap.inRoom && lobbySnap.player2);
+      if (hasP2 && !lastLobbyHadP2 && lobbySnap.isHost) {
+        audioManager.playSfx('playerJoin');
+      }
+      if (lastLobbyBothConnected && lobbySnap.inRoom && !lobbySnap.bothConnected && lobbySnap.status !== 'CLOSED') {
+        audioManager.playSfx('playerDisconnect');
+      }
+      lastLobbyHadP2 = hasP2;
+      lastLobbyBothConnected = Boolean(lobbySnap.inRoom && lobbySnap.bothConnected);
+
       if (
         lobbySnap.inRoom &&
         !lobbySnap.isBusy &&
@@ -184,7 +196,7 @@ async function bootstrap() {
       ) {
         lastAutoEnteredMatchId = lobbySnap.matchId;
         ui._setDockTab('combat');
-        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => { });
+        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => {});
       }
     },
     onRoomNotice: (notice) => {
@@ -324,6 +336,7 @@ async function bootstrap() {
   // Read-only debug & developer testing handle
   window.__MAIN_ASKAR_DEBUG__ = {
     getGame: () => game,
+    getAudioManager: () => audioManager,
     getSpriteSummary: () => spriteLoader.getLoadSummary(),
     getGestureSummary: () => gestureLoader.getSummary(),
     getGestureState: () => gestureState,

@@ -31,8 +31,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'HOW TO PLAY',
     'menu.settings': 'SETTINGS',
     'menu.about': 'ABOUT',
-    'menu.phaseBadge': 'PHASE 9.5 • MODES & RECONNECT',
-    'menu.footerNote': 'STARLESS STUDIO • v0.9.5',
+    'menu.phaseBadge': 'PHASE 10 • ANIMATION & SOUND POLISH',
+    'menu.footerNote': 'STARLESS STUDIO • v0.10.0',
 
     // Play Hub
     'online.title': 'PLAY',
@@ -110,10 +110,16 @@ export const TRANSLATIONS = Object.freeze({
 
     // Settings Screen
     'settings.title': 'SETTINGS',
-    'settings.bgmLabel': 'BACKGROUND MUSIC VOLUME',
-    'settings.bgmDesc': 'Adjust the looping retro kampung chiptune soundtrack.',
+    'settings.masterLabel': 'MASTER VOLUME',
+    'settings.masterDesc': 'Controls overall volume for music, sound effects, and voice.',
+    'settings.muteBtn': 'MUTE ALL',
+    'settings.unmuteBtn': 'UNMUTE',
+    'settings.bgmLabel': 'MUSIC VOLUME',
+    'settings.bgmDesc': 'Adjust looping menu, lobby, battle, and victory themes.',
     'settings.sfxLabel': 'SOUND EFFECTS VOLUME',
-    'settings.sfxDesc': 'Adjust button click, navigation, and alert volume.',
+    'settings.sfxDesc': 'Adjust combat, lobby, button, and countdown sound effects.',
+    'settings.voiceLabel': 'VOICE VOLUME',
+    'settings.voiceDesc': 'Adjust spoken turn alert volume ("Your Turn!" / "Giliran Awak!").',
     'settings.langLabel': 'LANGUAGE',
     'settings.langDesc': 'Switch interface language immediately.',
     'settings.alertLangLabel': 'TURN VOICE ALERT',
@@ -139,7 +145,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.9.5',
+    'about.valVersion': '0.10.0',
     'about.valGenre': 'Casual / Competitive',
     'about.valPlatform': 'Web Browser',
 
@@ -372,8 +378,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'CARA BERMAIN',
     'menu.settings': 'TETAPAN',
     'menu.about': 'TENTANG',
-    'menu.phaseBadge': 'FASA 9.5 • MOD & SAMBUNG SEMULA',
-    'menu.footerNote': 'STARLESS STUDIO • v0.9.5',
+    'menu.phaseBadge': 'FASA 10 • ANIMASI & BUNYI',
+    'menu.footerNote': 'STARLESS STUDIO • v0.10.0',
 
     // Play Hub
     'online.title': 'MAIN',
@@ -451,10 +457,16 @@ export const TRANSLATIONS = Object.freeze({
 
     // Settings Screen
     'settings.title': 'TETAPAN',
-    'settings.bgmLabel': 'KELANTANGAN MUZIK LATAR',
-    'settings.bgmDesc': 'Laras kelantangan muzik chiptune nostalgia kampung.',
+    'settings.masterLabel': 'KELANTANGAN UTAMA',
+    'settings.masterDesc': 'Kawal kelantangan keseluruhan untuk muzik, kesan bunyi dan suara.',
+    'settings.muteBtn': 'SENYAPKAN',
+    'settings.unmuteBtn': 'HIDUPKAN',
+    'settings.bgmLabel': 'KELANTANGAN MUZIK',
+    'settings.bgmDesc': 'Laras tema muzik menu, lobi, pertarungan dan kemenangan.',
     'settings.sfxLabel': 'KELANTANGAN KESAN BUNYI',
-    'settings.sfxDesc': 'Laras bunyi klik butang, navigasi, dan amaran.',
+    'settings.sfxDesc': 'Laras bunyi pertarungan, lobi, butang dan amaran masa.',
+    'settings.voiceLabel': 'KELANTANGAN SUARA',
+    'settings.voiceDesc': 'Laras bunyi amaran suara giliran ("Your Turn!" / "Giliran Awak!").',
     'settings.langLabel': 'BAHASA',
     'settings.langDesc': 'Tukar bahasa antara muka serta-merta.',
     'settings.alertLangLabel': 'AMARAN SUARA GILIRAN',
@@ -480,7 +492,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.9.5',
+    'about.valVersion': '0.10.0',
     'about.valGenre': 'Kasual / Kompetitif',
     'about.valPlatform': 'Pelayar Web',
 

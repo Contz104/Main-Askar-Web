@@ -6,10 +6,10 @@ A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian chil
 
 ## Project Status
 
-- **Current Phase:** Phase 9.5 — Multiplayer Improvements & Game Modes (`v0.9.5`)
+- **Current Phase:** Phase 10 — Animation & Sound Polish (`v0.10.0`)
 - **Developer:** Starless Studio
-- **Implemented:** Complete Phase 1–9 features + **Match Reconnection System** (saved session banner + rejoin via original Room Code without creating a new match, no forced victory on disconnect, mutual End Match & configurable reconnect timeout), **Bilingual Turn Voice Alerts** (`"Your Turn!"` / `"Giliran Awak!"` via Web Speech API + SFX fallback), **Synchronized 20-Second Turn Timer + Automatic Valid Random Action**, **Game Mode Selection** (**Best of 3** & **Real Life Mode** — 1 HP, 0 Ammo, 1-hit elimination), and **Synchronized Character Action Animations** (`SHOOT`, `RELOAD`, `DEFEND`, `WAIT` + pixel FX returning cleanly to `IDLE`), all on **Firebase Spark Free Plan**.
-- **Deferred to Future Phases:** Phase 10 final polish / matchmaking.
+- **Implemented:** Complete Phases 1–9.5 features (Menu, Bilingual EN/BM, Settings, Red/Blue Soldiers, Hand Gestures, Simultaneous Combat, Best of 3 & Real Life Mode, Online Rooms, Online 1v1 Multiplayer, Firebase Presence Disconnect Detection + Claim Victory, Voluntary End Game Request Accept/Decline, 20-Second Turn Timer + Auto Random Action, Local Hide Preview) + **Phase 10 Animation & Sound Polish**: pooled 16-bit Pixel VFX (`js/vfx.js`: muzzle flash, projectile tracer, reload sparks, shield block burst, hit impact + flash + screen shake, victory confetti, defeat puff & dizzy stars, pulsing turn beacon, countdown warning pulse), **5 Original BGM Themes** (`menu`, `lobby`, `battle`, `victory`, `defeat`), **15+ Distinct Retro SFX**, **4 Independent Audio Volume Sliders** (Master, Music, Sound Effects, Voice) + Mute, and subtle 16-bit UI transitions — 100% **Firebase Spark Free Plan**.
+- **Deferred to Future Phases:** Phase 11 matchmaking / deployment finalization.
 
 ---
 
@@ -35,7 +35,8 @@ main-askar-online/
 │   ├── main.js                 # App entry point & bootstrap
 │   ├── config.js               # Canvas settings, palette, relative asset manifest, fighter slots
 │   ├── asset-loader.js         # Preloader for images & retro audio with progress reporting
-│   ├── audio.js                # BGM, SFX & master mute manager with graceful autoplay handling
+│   ├── audio.js                # Phase 10 5-track BGM, 15+ SFX & 4-channel volume manager
+│   ├── vfx.js                  # Phase 10 lightweight pooled 16-bit pixel VFX & micro screen shake
 │   ├── turn-alert.js           # Phase 9.5 Bilingual Turn Voice Alert ("Your Turn!" / "Giliran Awak!")
 │   ├── i18n.js                 # Bilingual English & Bahasa Melayu translation dictionary
 │   ├── navigation.js           # Centralized screen navigation, History API back support & keyboard nav

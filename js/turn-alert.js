@@ -71,7 +71,13 @@ export class TurnAlertManager {
     // Mark alerted immediately so rapid Firebase updates cannot double-fire
     this._lastAlertedTurnKey = turnKey;
 
-    if (this.audio?.isMuted?.() || (this.audio && this.audio.sfxVolume <= 0)) {
+    const effectiveVoice = this.audio?.getEffectiveVoiceVolume
+      ? this.audio.getEffectiveVoiceVolume()
+      : this.audio
+        ? this.audio.sfxVolume
+        : 0.85;
+
+    if (this.audio?.isMuted?.() || effectiveVoice <= 0) {
       this._lastAlertRecord = {
         turnKey,
         lang: this.language,
@@ -91,7 +97,12 @@ export class TurnAlertManager {
   playNow(turnKey = `preview-${Date.now()}`) {
     const lang = this.language;
     const text = TURN_ALERT_PHRASES[lang] || TURN_ALERT_PHRASES.en;
-    const volume = this.audio ? Math.max(0.15, Math.min(1, this.audio.sfxVolume)) : 0.75;
+    const rawVoiceVol = this.audio?.getEffectiveVoiceVolume
+      ? this.audio.getEffectiveVoiceVolume()
+      : this.audio
+        ? this.audio.sfxVolume
+        : 0.85;
+    const volume = Math.max(0.05, Math.min(1, rawVoiceVol));
 
     let method = 'fallback';
     const hasSpeech =
@@ -122,17 +133,17 @@ export class TurnAlertManager {
         }
 
         utterance.onerror = () => {
-          this.audio?.playSfx('uiStart');
+          this.audio?.playSfx('turnNotify');
         };
 
         window.speechSynthesis.speak(utterance);
         method = 'speech';
       } catch {
-        this.audio?.playSfx('uiStart');
+        this.audio?.playSfx('turnNotify');
         method = 'fallback';
       }
     } else {
-      this.audio?.playSfx('uiStart');
+      this.audio?.playSfx('turnNotify');
       method = 'fallback';
     }
 

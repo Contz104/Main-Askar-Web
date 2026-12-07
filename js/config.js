@@ -1,8 +1,5 @@
 /**
- * MAIN ASKAR ONLINE — Global Configuration (Phase 3: Pixel Art Character System)
- * Preserves Phase 1 & Phase 2 configuration while integrating Phase 3 character
- * arena slots and version metadata.
- *
+ * MAIN ASKAR ONLINE — Global Configuration (Phase 10: Animation & Sound Polish)
  * All asset paths are strictly relative for GitHub Pages static hosting.
  */
 
@@ -10,10 +7,10 @@ export const GAME_CONFIG = Object.freeze({
   title: 'MAIN ASKAR ONLINE',
   developer: 'Starless Studio',
   subtitle: 'PERTARUNGAN PADANG KAMPUNG',
-  version: '0.9.5',
+  version: '0.10.0',
   genre: 'Casual / Competitive',
   platform: 'Web Browser',
-  phase: 'PHASE 9.5 — MULTIPLAYER IMPROVEMENTS & MODES',
+  phase: 'PHASE 10 — ANIMATION & SOUND POLISH',
 
   // Internal pixel-art canvas resolution (16:9 widescreen, 16-bit native scale)
   canvas: Object.freeze({
@@ -38,7 +35,6 @@ export const GAME_CONFIG = Object.freeze({
   }),
 
   // Relative shared UI/background/audio asset manifest (GitHub Pages compatible)
-  // Character sprite sheets are managed separately via js/character-config.js & js/sprite-loader.js
   assets: Object.freeze({
     images: Object.freeze({
       arenaBg: './assets/backgrounds/arena-padang.png',
@@ -78,14 +74,15 @@ export const GAME_CONFIG = Object.freeze({
 
   // Sensible default user preferences (persisted in localStorage)
   defaultSettings: Object.freeze({
+    masterVolume: 100,
     bgmVolume: 45,
     sfxVolume: 75,
+    voiceVolume: 85,
     language: 'en',
     turnAlertLang: 'en',
     muted: false,
   }),
 
-  // Reserved match structure constants for future phases
   futureRules: Object.freeze({
     maxHealth: 3,
     maxAmmo: 6,

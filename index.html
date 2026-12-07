@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.9.8">
+  <link rel="stylesheet" href="./css/style.css?v=0.10.0">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -91,12 +91,12 @@
         </nav>
 
         <footer class="menu-footer">
-          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 9.5 • MODES &amp; RECONNECT</span>
+          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 10 • ANIMATION &amp; SOUND POLISH</span>
           <span id="menu-conn-pill" class="conn-pill is-disconnected" role="status" aria-live="polite">
             <span class="conn-dot" aria-hidden="true"></span>
             <span id="menu-conn-label">DISCONNECTED</span>
           </span>
-          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.9.5</span>
+          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.10.0</span>
         </footer>
       </div>
     </main>
@@ -528,28 +528,55 @@
 
         <div class="subscreen-body">
           <div class="settings-list">
-            <!-- 1. Background Music Volume -->
+            <!-- 1. Master Volume & Mute -->
+            <div class="setting-row setting-row-stack">
+              <div class="setting-header-line">
+                <label class="setting-info" for="setting-master">
+                  <strong data-i18n="settings.masterLabel">MASTER VOLUME</strong>
+                  <small data-i18n="settings.masterDesc">Controls overall volume for music, sound effects, and voice.</small>
+                </label>
+                <div class="setting-inline-controls">
+                  <button type="button" id="btn-settings-mute" class="arcade-btn arcade-btn-xs">MUTE ALL</button>
+                  <span id="setting-master-value" class="slider-value">100%</span>
+                </div>
+              </div>
+              <input id="setting-master" type="range" class="arcade-slider" min="0" max="100" step="5" value="100">
+            </div>
+
+            <!-- 2. Music Volume -->
             <div class="setting-row setting-row-stack">
               <div class="setting-header-line">
                 <label class="setting-info" for="setting-bgm">
-                  <strong data-i18n="settings.bgmLabel">BACKGROUND MUSIC VOLUME</strong>
-                  <small data-i18n="settings.bgmDesc">Adjust the looping retro kampung chiptune soundtrack.</small>
+                  <strong data-i18n="settings.bgmLabel">MUSIC VOLUME</strong>
+                  <small data-i18n="settings.bgmDesc">Adjust looping menu, lobby, battle, and victory themes.</small>
                 </label>
                 <span id="setting-bgm-value" class="slider-value">45%</span>
               </div>
               <input id="setting-bgm" type="range" class="arcade-slider" min="0" max="100" step="5" value="45">
             </div>
 
-            <!-- 2. Sound Effects Volume -->
+            <!-- 3. Sound Effects Volume -->
             <div class="setting-row setting-row-stack">
               <div class="setting-header-line">
                 <label class="setting-info" for="setting-sfx">
                   <strong data-i18n="settings.sfxLabel">SOUND EFFECTS VOLUME</strong>
-                  <small data-i18n="settings.sfxDesc">Adjust button click, navigation, and alert volume.</small>
+                  <small data-i18n="settings.sfxDesc">Adjust combat, lobby, button, and countdown sound effects.</small>
                 </label>
                 <span id="setting-sfx-value" class="slider-value">75%</span>
               </div>
               <input id="setting-sfx" type="range" class="arcade-slider" min="0" max="100" step="5" value="75">
+            </div>
+
+            <!-- 4. Voice Alert Volume -->
+            <div class="setting-row setting-row-stack">
+              <div class="setting-header-line">
+                <label class="setting-info" for="setting-voice">
+                  <strong data-i18n="settings.voiceLabel">VOICE VOLUME</strong>
+                  <small data-i18n="settings.voiceDesc">Adjust spoken turn alert volume ("Your Turn!" / "Giliran Awak!").</small>
+                </label>
+                <span id="setting-voice-value" class="slider-value">85%</span>
+              </div>
+              <input id="setting-voice" type="range" class="arcade-slider" min="0" max="100" step="5" value="85">
             </div>
 
             <!-- 3. Language Selection (English / Bahasa Melayu) -->
@@ -648,7 +675,7 @@
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelVersion">VERSION</dt>
-              <dd data-i18n="about.valVersion">0.9.5</dd>
+              <dd data-i18n="about.valVersion">0.10.0</dd>
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelGenre">GENRE</dt>
@@ -871,6 +898,6 @@
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.9.8"></script>
+  <script type="module" src="./js/main.js?v=0.10.0"></script>
 </body>
 </html>

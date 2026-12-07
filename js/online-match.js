@@ -13,6 +13,7 @@
 
 import { DB_PATHS } from './firebase-config.js';
 import { CONNECTION_STATES } from './firebase.js';
+import { BGM_TRACKS } from './audio.js?v=0.10.0';
 import { CHARACTER_STATES } from './character-config.js';
 import {
   COMBAT_ACTION_ORDER,
@@ -157,6 +158,8 @@ export class OnlineMatchManager {
     this._endRequestNotice = null;
     this._endRequestNoticeTimer = null;
     this._lastEndRequestSig = null;
+    this._lastCountdownWarnKey = null;
+    this._lastOpponentConnected = true;
     this._timers = new Set();
     this._matchTicker = null;
 
@@ -451,7 +454,10 @@ export class OnlineMatchManager {
     this._isPlayingActionAnim = false;
     this._endRequestNotice = null;
     this._lastEndRequestSig = null;
+    this._lastCountdownWarnKey = null;
+    this._lastOpponentConnected = true;
     this._opponentPresence = { online: true, currentRoomId: data.roomCode };
+    this.getGame()?.clearVfx?.();
 
     this.turnAlert?.resetSession();
     this._clearArenaGestures();
@@ -558,6 +564,10 @@ export class OnlineMatchManager {
     this._opponentPresence = null;
     this._endRequestNotice = null;
     this._lastEndRequestSig = null;
+    this._lastCountdownWarnKey = null;
+    this._lastOpponentConnected = true;
+    this.getGame()?.setCountdownWarning?.(false);
+    this.getGame()?.clearVfx?.();
 
     const disconnectHandle = this._disconnectHandle;
     this._disconnectHandle = null;
@@ -1301,10 +1311,18 @@ export class OnlineMatchManager {
         } else if (req.status === END_REQUEST_STATUS.CANCELLED) {
           this._setTransientEndRequestNotice('CANCELLED');
         } else if (req.status === END_REQUEST_STATUS.PENDING && req.requestedBy !== this.localRole) {
-          this.audio?.playSfx('uiClick');
+          this.audio?.playSfx('endRequest');
         }
       }
     }
+
+    // Play disconnect alert SFX once if opponent transitions from online -> disconnected
+    const oppRoleNow = getOpponentSlot(this.localRole);
+    const oppNowOnline = Boolean(match.players?.[oppRoleNow]?.connected);
+    if (this._lastOpponentConnected && !oppNowOnline && !isTerminalStatus(match.status)) {
+      this.audio?.playSfx('playerDisconnect');
+    }
+    this._lastOpponentConnected = oppNowOnline;
 
     // 1. Detect mutual Rematch start (from normal combat MATCH_OVER only)
     if ((match.rematchCount || 0) > prevRematchCount) {
@@ -1364,14 +1382,17 @@ export class OnlineMatchManager {
       this.lastEvent = normalizedEvt;
     }
 
-    // 5. Bilingual Turn Alert (plays ONCE per active turn for the local player)
+    // 5. Bilingual Turn Alert + crisp turnNotify ping (plays ONCE per active turn for the local player)
     const isMyActiveTurn =
       match.status === ONLINE_MATCH_STATUS.ACTIVE &&
       match.activeTurn === this.localRole &&
       this._submittingSeq !== match.actionSeq;
     if (isMyActiveTurn) {
       const alertTurnKey = `${this.matchId}:${match.rematchCount || 0}:${match.actionSeq}`;
-      this.turnAlert?.notifyTurnIfNeeded({ turnKey: alertTurnKey, isMyTurn: true });
+      const alertRes = this.turnAlert?.notifyTurnIfNeeded({ turnKey: alertTurnKey, isMyTurn: true });
+      if (alertRes?.played) {
+        this.audio?.playSfx('turnNotify');
+      }
     }
 
     // 6. Sync idle/ready stances when active (and NOT mid-action animation!)
@@ -1580,6 +1601,8 @@ export class OnlineMatchManager {
     if (event.type === 'ROUND_STARTED' || event.type === 'REMATCH_STARTED' || event.type === 'MATCH_STARTED') {
       this._clearAllTimers();
       this._clearArenaGestures();
+      this.getGame()?.clearVfx?.();
+      this.getGame()?.setCountdownWarning?.(false);
       this.showRoundOverlay = false;
       this.isTransitionLocked = false;
       this._isPlayingActionAnim = false;
@@ -1599,9 +1622,27 @@ export class OnlineMatchManager {
         this.gestureState.selectPending('player2', p2Def.gestureId, { bypassDebounce: true });
         this.gestureState.confirm('player2', { bypassDebounce: true });
       }
-      this.audio?.playSfx('uiStart');
 
-      // 2. Play synchronized Character Action Animations (SHOOT / RELOAD / DEFEND / WAIT -> IDLE)!
+      // 2. Phase 10 distinct action & impact SFX (never repeated on Firebase updates!)
+      if (event.p1Action === 'SHOOT' || event.p2Action === 'SHOOT') {
+        this.audio?.playSfx('shoot');
+      } else if (event.p1Action === 'RELOAD' || event.p2Action === 'RELOAD') {
+        this.audio?.playSfx('reload');
+      } else if (event.p1Action === 'DEFEND' || event.p2Action === 'DEFEND') {
+        this.audio?.playSfx('defend');
+      }
+      if (event.outcome === 'SHOT_BLOCKED') {
+        setTimeout(() => this.audio?.playSfx('block'), 110);
+      } else if (
+        event.outcome === 'SHOT_HIT' ||
+        event.outcome === 'SHOT_REDUCED' ||
+        event.outcome === 'DOUBLE_HIT' ||
+        event.outcome === 'DOUBLE_KO'
+      ) {
+        setTimeout(() => this.audio?.playSfx('damage'), 120);
+      }
+
+      // 3. Play synchronized Character Action Animations + Pixel VFX (SHOOT / RELOAD / DEFEND / WAIT -> IDLE)!
       const game = this.getGame();
       this._isPlayingActionAnim = true;
       const endsRoundOrMatch =
@@ -1612,6 +1653,9 @@ export class OnlineMatchManager {
         game.playActionAnimations({
           p1Action: event.p1Action,
           p2Action: event.p2Action,
+          outcome: event.outcome,
+          target: event.target,
+          damageDealt: event.damageDealt,
           durationMs: ACTION_ANIM_DURATION_MS,
           returnToIdle: !endsRoundOrMatch,
           onComplete: () => {
@@ -1657,11 +1701,18 @@ export class OnlineMatchManager {
 
   _enterOnlineMatchOver(match, { delayAnimMs = 0, immediateResult = false } = {}) {
     this._clearAllTimers();
+    this.getGame()?.setCountdownWarning?.(false);
     this.matchEndedAt = Date.now();
     this.isTransitionLocked = !immediateResult;
     this.showRoundOverlay = false;
 
-    if (match.matchWinner && match.matchWinner !== 'none') {
+    const isAgreement = match.status === ONLINE_MATCH_STATUS.ENDED_BY_AGREEMENT;
+    const localWon = Boolean(match.matchWinner && match.matchWinner === this.localRole);
+
+    if (isAgreement) {
+      this.audio?.playSfx('matchEnded');
+    } else if (match.matchWinner && match.matchWinner !== 'none') {
+      this.audio?.playSfx(localWon ? 'victory' : 'defeat');
       if (delayAnimMs > 0) {
         this._schedule(() => {
           this._isPlayingActionAnim = false;
@@ -1679,6 +1730,11 @@ export class OnlineMatchManager {
         return;
       }
       this.isTransitionLocked = false;
+      if (isAgreement) {
+        this.audio?.setBgmTrack?.(BGM_TRACKS.MENU);
+      } else {
+        this.audio?.setBgmTrack?.(localWon ? BGM_TRACKS.VICTORY : BGM_TRACKS.DEFEAT, { restart: true });
+      }
       this.navigation.goTo('match-result');
       this._emit(this.lastEvent);
     }, delay);
@@ -1688,6 +1744,7 @@ export class OnlineMatchManager {
     const game = this.getGame();
     if (!game || !winnerSlot || winnerSlot === 'none') return;
     game.setActiveTurn(null);
+    game.triggerVictoryDefeatVfx?.(winnerSlot);
     if (winnerSlot === 'draw') {
       game.setCharacterState('both', CHARACTER_STATES.DEFEAT);
       return;
@@ -1758,12 +1815,23 @@ export class OnlineMatchManager {
       const match = this.matchData;
       const now = this.getServerNow();
 
-      // 1. Check 20-second turn deadline -> automatic valid random action ONCE per turn!
+      // 1. Check 20-second turn deadline -> countdown warning (<=5s) + automatic valid random action ONCE per turn!
+      let showCountdownWarn = false;
       if (match.status === ONLINE_MATCH_STATUS.ACTIVE && typeof match.turnDeadline === 'number') {
         const isMyTurn = match.activeTurn === this.localRole;
         const activePlayerConnected = Boolean(match.players?.[match.activeTurn]?.connected);
         const fbConnected = this.firebase.getStatusSnapshot().status === CONNECTION_STATES.CONNECTED;
         const turnKey = match.currentTurnKey;
+        const remainingSec = Math.ceil(Math.max(0, match.turnDeadline - now) / 1000);
+
+        if (isMyTurn && activePlayerConnected && remainingSec > 0 && remainingSec <= 5) {
+          showCountdownWarn = true;
+          const warnKey = `${turnKey}:${remainingSec}`;
+          if (this._lastCountdownWarnKey !== warnKey) {
+            this._lastCountdownWarnKey = warnKey;
+            this.audio?.playSfx('countdownWarn');
+          }
+        }
 
         if (
           isMyTurn &&
@@ -1784,6 +1852,7 @@ export class OnlineMatchManager {
           }
         }
       }
+      this.getGame()?.setCountdownWarning?.(showCountdownWarn);
 
       // 2. Automatically clear expired End Game Requests or cancel if requester disconnected
       if (

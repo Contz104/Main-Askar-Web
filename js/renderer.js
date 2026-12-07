@@ -5,7 +5,7 @@
  * with image smoothing disabled and graceful missing-sprite fallback.
  */
 
-import { GAME_CONFIG } from './config.js';
+import { GAME_CONFIG } from './config.js?v=0.10.0';
 import { GestureRenderer } from './gesture-renderer.js';
 
 export class Renderer {
@@ -79,6 +79,12 @@ export class Renderer {
     const ctx = this.ctx;
     this.disableSmoothing();
 
+    const shake = sceneState.vfx?.getShakeOffset?.() || { x: 0, y: 0 };
+    ctx.save();
+    if (shake.x !== 0 || shake.y !== 0) {
+      ctx.translate(shake.x, shake.y);
+    }
+
     // 1. Retro Padang Kampung Background
     this._drawBackground(ctx);
 
@@ -92,7 +98,12 @@ export class Renderer {
       const isSelected = sceneState.selectedId === character.id;
       const isHovered = sceneState.hoveredId === character.id;
       const isActiveTurn = sceneState.activeTurnId === character.id;
-      this._drawCharacter(ctx, character, { isSelected, isHovered, isActiveTurn });
+      this._drawCharacter(ctx, character, {
+        isSelected,
+        isHovered,
+        isActiveTurn,
+        elapsedMs: sceneState.elapsedMs || 0,
+      });
     }
 
     // 4. Hand Gesture Callout Layer (Phase 4 — P1 left facing right, P2 right facing left)
@@ -100,8 +111,14 @@ export class Renderer {
       this.gestureRenderer.render(ctx, sceneState.gestures, sceneState.elapsedMs || 0);
     }
 
-    // 5. Pixel Frame Corner Brackets
+    // 5. Phase 10 Pixel VFX Particles, Impact Popups & Countdown Warning Pulse
+    if (sceneState.vfx) {
+      sceneState.vfx.render(ctx, this.logicalWidth, this.logicalHeight, sceneState.elapsedMs || 0);
+    }
+
+    // 6. Pixel Frame Corner Brackets
     this._drawStageAccents(ctx);
+    ctx.restore();
   }
 
   _drawBackground(ctx) {
@@ -120,11 +137,11 @@ export class Renderer {
     ctx.fillRect(20, 232, this.logicalWidth - 40, 2);
   }
 
-  _drawCharacter(ctx, character, { isSelected, isHovered, isActiveTurn = false }) {
+  _drawCharacter(ctx, character, { isSelected, isHovered, isActiveTurn = false, elapsedMs = 0 }) {
     const bounds = character.getBounds();
     const anim = character.getAnimationSnapshot();
 
-    // Ground shadow anchored under feet
+    // Ground shadow + animated active-turn beacon ring anchored under feet
     ctx.save();
     ctx.fillStyle = 'rgba(10, 16, 11, 0.45)';
     const shadowW = 54;
@@ -133,6 +150,24 @@ export class Renderer {
     const shadowY = Math.round(character.y - 6);
     ctx.fillRect(shadowX + 4, shadowY, shadowW - 8, shadowH);
     ctx.fillRect(shadowX, shadowY + 2, shadowW, shadowH - 4);
+
+    if (isActiveTurn) {
+      const pulse = Math.round(Math.sin(elapsedMs / 190) * 2);
+      ctx.strokeStyle = GAME_CONFIG.palette.arcadeGold;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(
+        shadowX - 4 - pulse,
+        shadowY - 2,
+        shadowW + 8 + pulse * 2,
+        shadowH + 4
+      );
+    }
+
+    // Victory glowing gold floor aura
+    if (anim.state === 'VICTORY') {
+      ctx.fillStyle = 'rgba(242, 193, 78, 0.28)';
+      ctx.fillRect(shadowX - 6, shadowY - 2, shadowW + 12, shadowH + 4);
+    }
 
     // Selection / Hover highlight ring
     if (isSelected || isHovered) {
@@ -151,7 +186,7 @@ export class Renderer {
       anim.frameIndex
     );
 
-    // Phase 9.5 dynamic pixel motion offsets during combat action animations
+    // Phase 9.5 & 10 dynamic pixel motion offsets during combat actions, victory, and hit flinch
     const fx = character.actionEffect;
     const dir = character.facing === 'right' ? 1 : -1;
     let offsetX = 0;
@@ -159,21 +194,30 @@ export class Renderer {
     if (fx) {
       const p = Math.min(1, fx.elapsedMs / Math.max(1, fx.durationMs));
       if (fx.type === 'SHOOT') {
-        // Quick forward aim lunge followed by crisp pixel recoil kickback
-        offsetX = p < 0.25 ? dir * 6 : p < 0.55 ? -dir * 4 : 0;
+        offsetX = p < 0.25 ? dir * 7 : p < 0.55 ? -dir * 5 : 0;
       } else if (fx.type === 'RELOAD') {
-        // Energetic double charge bob
         offsetY = Math.round(Math.sin(p * Math.PI * 4) * -3);
       } else if (fx.type === 'DEFEND') {
-        // Firm defensive brace
-        offsetX = -dir * 3;
+        offsetX = -dir * 4;
+      } else if (fx.type === 'WAIT') {
+        offsetY = Math.round(Math.sin(p * Math.PI * 2) * -1);
       }
+    } else if (anim.state === 'VICTORY') {
+      offsetY = Math.round(Math.abs(Math.sin(elapsedMs / 180)) * -4);
+    }
+    if (character.hitFlashMs > 0) {
+      const hp = character.hitFlashMs / Math.max(1, character.hitFlashDurationMs);
+      offsetX += Math.round(-dir * 5 * hp);
     }
 
     const drawLeft = Math.round(bounds.left + offsetX);
     const drawTop = Math.round(bounds.top + offsetY);
 
     if (frameData) {
+      ctx.save();
+      if (character.hitFlashMs > 0 && Math.floor(character.hitFlashMs / 45) % 2 === 0) {
+        ctx.filter = 'brightness(2.2) contrast(1.2)';
+      }
       ctx.drawImage(
         frameData.image,
         frameData.sx,
@@ -185,6 +229,7 @@ export class Renderer {
         bounds.width,
         bounds.height
       );
+      ctx.restore();
     } else {
       // Graceful distinct fallback silhouette if a sprite sheet is missing
       ctx.fillStyle = character.accentColor;
@@ -194,15 +239,31 @@ export class Renderer {
       ctx.strokeRect(drawLeft + 24, drawTop + 14, bounds.width - 48, bounds.height - 18);
     }
 
-    // Phase 9.5 pixel-art Combat Action Visual Effects (SHOOT / RELOAD / DEFEND / WAIT)
+    // Defeat spinning dizzy stars above defeated fighter
+    if (anim.state === 'DEFEAT') {
+      const cx = Math.round(character.x);
+      const starY = Math.round(drawTop + 26);
+      for (let i = 0; i < 3; i += 1) {
+        const ang = elapsedMs / 280 + (i * Math.PI * 2) / 3;
+        const sx = Math.round(cx + Math.cos(ang) * 14);
+        const sy = Math.round(starY + Math.sin(ang) * 4);
+        ctx.fillStyle = '#0c100d';
+        ctx.fillRect(sx - 1, sy - 1, 5, 5);
+        ctx.fillStyle = i % 2 === 0 ? '#ffe38f' : '#f4f0dc';
+        ctx.fillRect(sx, sy, 3, 3);
+      }
+    }
+
+    // Phase 9.5 & 10 pixel-art Combat Action Visual Effects (SHOOT / RELOAD / DEFEND / WAIT)
     if (fx) {
       this._drawActionEffect(ctx, character, drawLeft, drawTop, bounds, fx, dir);
     }
 
-    // Crisp pixel pointer triangle above selected or active-turn fighter
+    // Crisp bobbing pixel pointer triangle above selected or active-turn fighter
     if (isSelected || isActiveTurn) {
       const cx = Math.round(character.x);
-      const topY = bounds.top - 8;
+      const bob = isActiveTurn ? Math.round(Math.sin(elapsedMs / 160) * 2) : 0;
+      const topY = bounds.top - 9 + bob;
       ctx.fillStyle = GAME_CONFIG.palette.bgBlack;
       ctx.fillRect(cx - 6, topY - 2, 12, 4);
       ctx.fillRect(cx - 4, topY + 2, 8, 3);
