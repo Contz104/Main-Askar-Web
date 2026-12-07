@@ -632,10 +632,12 @@ export class UIController {
       }
     }
 
-    // 3. Round Transition Overlay (only between rounds; Match Over transitions to Match Result screen)
+    // 3. Round Transition Overlay (delayed so Victory/Defeat animations are clearly visible first)
     if (this.elements.roundOverlay) {
       const showRound =
-        flowSnap.flowState === 'ROUND_TRANSITION' && combat.phase === 'ROUND_OVER';
+        flowSnap.flowState === 'ROUND_TRANSITION' &&
+        flowSnap.showRoundOverlay === true &&
+        combat.phase === 'ROUND_OVER';
       this.elements.roundOverlay.hidden = !showRound;
       if (showRound) {
         const winName = combat.roundWinner === 'player1' ? p1Name : p2Name;

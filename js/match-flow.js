@@ -43,7 +43,8 @@ export class MatchFlowController {
     onFlowChange,
     introDurationMs = 950,
     turnTransitionMs = 380,
-    matchResultDelayMs = 850,
+    roundOverlayDelayMs = 1700,
+    matchResultDelayMs = 2400,
   }) {
     this.combat = combatController;
     this.gestureState = gestureState;
@@ -54,9 +55,11 @@ export class MatchFlowController {
 
     this.introDurationMs = introDurationMs;
     this.turnTransitionMs = turnTransitionMs;
+    this.roundOverlayDelayMs = roundOverlayDelayMs;
     this.matchResultDelayMs = matchResultDelayMs;
 
     this.flowState = FLOW_STATES.IDLE_MENU;
+    this.showRoundOverlay = false;
     this.matchStartedAt = 0;
     this.matchEndedAt = 0;
     this.totalTurnsPlayed = 0;
@@ -99,6 +102,7 @@ export class MatchFlowController {
     this._clearArenaGestures();
 
     this.isTransitionLocked = false;
+    this.showRoundOverlay = false;
     this.totalTurnsPlayed = 0;
     this.matchStartedAt = Date.now();
     this.matchEndedAt = 0;
@@ -203,6 +207,7 @@ export class MatchFlowController {
       this._clearAllTimers();
       this._clearArenaGestures();
       this.isTransitionLocked = false;
+      this.showRoundOverlay = false;
       this.flowState = FLOW_STATES.PLAYER_TURN;
       this._syncCharactersForTurn();
       this._emit();
@@ -236,20 +241,30 @@ export class MatchFlowController {
   _enterRoundOver(snap) {
     this._clearAllTimers();
     this.flowState = FLOW_STATES.ROUND_TRANSITION;
-    this.isTransitionLocked = false;
+    this.isTransitionLocked = true;
+    this.showRoundOverlay = false;
     this._playVictoryDefeatAnimations(snap.roundWinner);
     this._emit();
+
+    // Let Victory & Defeat animations play visibly before showing the Round Complete overlay
+    this._schedule(() => {
+      if (this.flowState !== FLOW_STATES.ROUND_TRANSITION) return;
+      this.isTransitionLocked = false;
+      this.showRoundOverlay = true;
+      this._emit();
+    }, this.roundOverlayDelayMs);
   }
 
   _enterMatchOver(snap) {
     this._clearAllTimers();
     this.matchEndedAt = Date.now();
     this.isTransitionLocked = true;
+    this.showRoundOverlay = false;
     this.flowState = FLOW_STATES.ROUND_TRANSITION;
     this._playVictoryDefeatAnimations(snap.matchWinner);
     this._emit();
 
-    // Brief celebration beat in Arena, then transition cleanly to Match Result Screen
+    // Let Victory & Defeat animations play visibly before transitioning to Match Result Screen
     this._schedule(() => {
       this.isTransitionLocked = false;
       this.flowState = FLOW_STATES.MATCH_RESULT;
@@ -312,6 +327,7 @@ export class MatchFlowController {
     this._clearAllTimers();
     this._clearArenaGestures();
     this.isTransitionLocked = false;
+    this.showRoundOverlay = false;
     this.flowState = FLOW_STATES.IDLE_MENU;
     this.combat.restartMatch();
     this.navigation.goHome();
@@ -336,6 +352,7 @@ export class MatchFlowController {
     this._clearAllTimers();
     this._clearArenaGestures();
     this.isTransitionLocked = false;
+    this.showRoundOverlay = false;
 
     if (this.navigation.currentScreen !== 'arena') {
       this.navigation.goTo('arena');
@@ -390,6 +407,7 @@ export class MatchFlowController {
     return {
       flowState: this.flowState,
       isTransitionLocked: this.isTransitionLocked,
+      showRoundOverlay: this.showRoundOverlay,
       durationMs: this.getMatchDurationMs(),
       totalTurnsPlayed: this.totalTurnsPlayed,
       combat: combatSnap,
