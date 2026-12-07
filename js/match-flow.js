@@ -261,8 +261,12 @@ export class MatchFlowController {
   _playVictoryDefeatAnimations(winnerSlot) {
     const game = this.getGame();
     if (!game || !winnerSlot) return;
-    const loserSlot = winnerSlot === 'player1' ? 'player2' : 'player1';
     game.setActiveTurn(null);
+    if (winnerSlot === 'draw') {
+      game.setCharacterState('both', CHARACTER_STATES.DEFEAT);
+      return;
+    }
+    const loserSlot = winnerSlot === 'player1' ? 'player2' : 'player1';
     game.setCharacterState(winnerSlot, CHARACTER_STATES.VICTORY);
     game.setCharacterState(loserSlot, CHARACTER_STATES.DEFEAT);
   }

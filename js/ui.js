@@ -645,10 +645,13 @@ export class UIController {
           });
         }
         if (this.elements.roundOverlayWinner) {
-          this.elements.roundOverlayWinner.textContent = t(lang, 'combat.roundWinnerTitle', {
-            winner: winName,
-            round: combat.roundNumber,
-          });
+          this.elements.roundOverlayWinner.textContent =
+            combat.roundWinner === 'draw'
+              ? t(lang, 'combat.roundDrawTitle', { round: combat.roundNumber })
+              : t(lang, 'combat.roundWinnerTitle', {
+                  winner: winName,
+                  round: combat.roundNumber,
+                });
         }
         if (this.elements.roundOverlayScore) {
           this.elements.roundOverlayScore.textContent = t(lang, 'combat.scoreSummary', {

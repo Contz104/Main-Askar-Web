@@ -45,7 +45,7 @@ export const COMBAT_RULES = Object.freeze({
   defendDamageMultiplier: 0,
   // Simultaneous reveal rules (both players lock in before resolution)
   simultaneousResolution: true,
-  shootClashCancelsDamage: true,
+  shootClashCancelsDamage: false,
   reloadInterruptedByHit: false,
   bestOfRounds: 3,
   winsRequired: 2,

@@ -286,6 +286,9 @@ export class CombatUI {
           p2: snap.scores.player2,
         });
       }
+      if (event.roundWinner === 'draw' || event.outcome === 'DOUBLE_KO') {
+        return t(lang, 'combat.msgDoubleKo', { round: event.roundNumber });
+      }
       if (event.roundWinner) {
         return t(lang, 'combat.msgRoundWin', {
           winner: this._getPlayerName(event.roundWinner),
@@ -416,8 +419,14 @@ export class CombatUI {
     if (this.elements.messageBanner) {
       this.elements.messageBanner.textContent = this._formatCombatMessage(snap, event);
       const isErr = event?.type === 'ACTION_REJECTED';
-      const isHit = event?.outcome === 'SHOT_HIT' || event?.outcome === 'SHOT_REDUCED';
-      const isWin = Boolean(event?.roundWinner || event?.matchWinner);
+      const isHit =
+        event?.outcome === 'SHOT_HIT' ||
+        event?.outcome === 'SHOT_REDUCED' ||
+        event?.outcome === 'DOUBLE_HIT' ||
+        event?.outcome === 'DOUBLE_KO';
+      const isWin = Boolean(
+        (event?.roundWinner && event.roundWinner !== 'draw') || event?.matchWinner
+      );
       this.elements.messageBanner.className =
         'combat-message-banner' +
         (isErr ? ' is-error' : isWin ? ' is-win' : isHit ? ' is-hit' : '');
@@ -479,7 +488,9 @@ export class CombatUI {
         if (this.elements.resultTitle) {
           this.elements.resultTitle.textContent = isMatch
             ? t(lang, 'combat.matchWinnerTitle', { winner: winnerName })
-            : t(lang, 'combat.roundWinnerTitle', { winner: winnerName, round: snap.roundNumber });
+            : winnerSlot === 'draw'
+              ? t(lang, 'combat.roundDrawTitle', { round: snap.roundNumber })
+              : t(lang, 'combat.roundWinnerTitle', { winner: winnerName, round: snap.roundNumber });
         }
         if (this.elements.resultSub) {
           this.elements.resultSub.textContent = t(lang, 'combat.scoreSummary', {

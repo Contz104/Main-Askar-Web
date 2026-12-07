@@ -243,17 +243,24 @@ export function resolveSimultaneousTurn(currentState, p1Action, p2Action, rules)
   p2.isAlive = p2.health > 0;
   p2.isDefeated = !p2.isAlive;
 
-  // 5. Detect round & Best-of-3 match completion
+  // 5. Detect round & Best-of-3 match completion (including simultaneous Double KO draw)
   let roundWinner = null;
   let matchWinner = null;
 
-  if (p1.isDefeated && !p2.isDefeated) {
+  if (p1.isDefeated && p2.isDefeated) {
+    roundWinner = 'draw';
+    outcome = 'DOUBLE_KO';
+    nextState.roundWinner = 'draw';
+    nextState.phase = COMBAT_PHASES.ROUND_OVER;
+    p1.isActiveTurn = false;
+    p2.isActiveTurn = false;
+  } else if (p1.isDefeated && !p2.isDefeated) {
     roundWinner = 'player2';
   } else if (p2.isDefeated && !p1.isDefeated) {
     roundWinner = 'player1';
   }
 
-  if (roundWinner) {
+  if (roundWinner && roundWinner !== 'draw') {
     nextState.roundWinner = roundWinner;
     nextState.scores[roundWinner] += 1;
 
@@ -267,7 +274,7 @@ export function resolveSimultaneousTurn(currentState, p1Action, p2Action, rules)
 
     p1.isActiveTurn = false;
     p2.isActiveTurn = false;
-  } else {
+  } else if (!roundWinner) {
     // Next simultaneous beat begins with the round's starter slot
     const nextStarter = currentState.roundStarter || 'player1';
     nextState.activeTurn = nextStarter;
