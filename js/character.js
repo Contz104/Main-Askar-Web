@@ -6,7 +6,7 @@
  */
 
 import { GAME_CONFIG } from './config.js?v=0.10.0';
-import { CHARACTER_STATES, getCharacterConfig } from './character-config.js?v=0.9.5';
+import { CHARACTER_STATES, getCharacterConfig } from './character-config.js?v=0.10.1';
 import { AnimationController } from './animation-controller.js';
 
 export class Character {

@@ -7,7 +7,7 @@
  */
 
 import { GAME_CONFIG } from './config.js?v=0.10.0';
-import { Character } from './character.js?v=0.10.0';
+import { Character } from './character.js?v=0.10.1';
 import { Renderer } from './renderer.js?v=0.10.0';
 import { VfxManager } from './vfx.js?v=0.10.0';
 

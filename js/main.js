@@ -6,7 +6,7 @@
  */
 
 import { GAME_CONFIG } from './config.js?v=0.10.0';
-import { listCharacterConfigs } from './character-config.js?v=0.9.5';
+import { listCharacterConfigs } from './character-config.js?v=0.10.1';
 import { listGestures } from './gesture-config.js';
 import { AssetLoader } from './asset-loader.js';
 import { CharacterSpriteLoader } from './sprite-loader.js';
@@ -19,7 +19,7 @@ import { MatchFlowController } from './match-flow.js?v=0.10.0';
 import { DevToolsController } from './dev-tools.js';
 import { AudioManager } from './audio.js?v=0.10.0';
 import { TurnAlertManager } from './turn-alert.js?v=0.10.0';
-import { Game } from './game.js?v=0.10.0';
+import { Game } from './game.js?v=0.10.1';
 import { UIController } from './ui.js?v=0.10.0';
 import { firebaseService } from './firebase.js';
 import { RoomManager } from './room-manager.js?v=0.9.8';
