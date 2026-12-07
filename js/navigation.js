@@ -9,6 +9,7 @@ export const SCREEN_PARENTS = Object.freeze({
   online: 'menu',
   'create-room': 'online',
   'join-room': 'online',
+  lobby: 'online',
   'quick-match': 'online',
   arena: 'online',
   'match-result': 'menu',

@@ -77,12 +77,12 @@
         </nav>
 
         <footer class="menu-footer">
-          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 7 • FIREBASE FOUNDATION</span>
+          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 8 • ONLINE ROOMS</span>
           <span id="menu-conn-pill" class="conn-pill is-disconnected" role="status" aria-live="polite">
             <span class="conn-dot" aria-hidden="true"></span>
             <span id="menu-conn-label">DISCONNECTED</span>
           </span>
-          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.7.0</span>
+          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.8.0</span>
         </footer>
       </div>
     </main>
@@ -168,7 +168,7 @@
     </section>
 
     <!-- =========================================================
-         SCREEN 2A: CREATE ROOM (PLACEHOLDER)
+         SCREEN 2A: CREATE ROOM (PHASE 8 LIVE FIREBASE ROOMS)
          ========================================================= -->
     <section id="screen-create-room" class="screen" aria-label="Create Room" aria-hidden="true">
       <div class="subscreen-container pixel-panel">
@@ -182,27 +182,38 @@
 
         <div class="subscreen-body">
           <div class="placeholder-hero">
-            <span class="badge-gold" data-i18n="createRoom.badge">FUTURE PHASE</span>
-            <h3 data-i18n="createRoom.heading">ONLINE ROOMS COMING SOON</h3>
+            <span class="badge-green" data-i18n="createRoom.badge">ONLINE 1v1 • SPARK FREE</span>
+            <h3 data-i18n="createRoom.heading">HOST A PRIVATE ROOM</h3>
             <p class="lead-copy" data-i18n="createRoom.body">
-              Online rooms will be implemented in a future phase using Firebase Realtime Database on the free Spark plan.
-            </p>
-            <p class="muted-copy" data-i18n="createRoom.detail">
-              When enabled, you will be able to create a private room code and invite a rival to a live 1v1 duel right in your browser.
+              Create a private room with a unique 6-character code and share it with Player 2 to enter the Waiting Lobby.
             </p>
 
-            <div class="room-code-preview-box">
-              <span class="preview-label" data-i18n="createRoom.previewLabel">SAMPLE ROOM CODE</span>
-              <span class="preview-code" data-i18n="createRoom.previewCode">------</span>
-              <span class="preview-status" data-i18n="createRoom.status">OFFLINE MODE • NOT CONNECTED TO FIREBASE</span>
-            </div>
+            <form id="create-room-form" class="join-room-form" novalidate>
+              <label for="create-player-name" class="input-label" data-i18n="lobby.callsignLabel">PLAYER CALLSIGN (OPTIONAL)</label>
+              <input
+                id="create-player-name"
+                name="displayName"
+                type="text"
+                class="arcade-input"
+                maxlength="24"
+                autocomplete="off"
+                spellcheck="false"
+                data-i18n-placeholder="lobby.callsignPlaceholder"
+                placeholder="E.G. KAPTEN MERAH"
+              >
+              <button type="submit" id="btn-create-room-submit" class="arcade-btn arcade-btn-primary">
+                <span class="btn-arrow" aria-hidden="true">▶</span>
+                <span id="create-room-btn-label" data-i18n="createRoom.createBtn">CREATE PRIVATE ROOM</span>
+              </button>
+              <p id="create-room-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+            </form>
           </div>
         </div>
       </div>
     </section>
 
     <!-- =========================================================
-         SCREEN 2B: JOIN ROOM (INPUT + VALIDATION, NO FIREBASE YET)
+         SCREEN 2B: JOIN ROOM (PHASE 8 LIVE FIREBASE ROOMS)
          ========================================================= -->
     <section id="screen-join-room" class="screen" aria-label="Join Room" aria-hidden="true">
       <div class="subscreen-container pixel-panel">
@@ -216,13 +227,26 @@
 
         <div class="subscreen-body">
           <div class="placeholder-hero">
-            <span class="badge-gold" data-i18n="joinRoom.badge">OFFLINE PREVIEW</span>
+            <span class="badge-green" data-i18n="joinRoom.badge">ONLINE 1v1 • MAX 2 PLAYERS</span>
             <h3 data-i18n="joinRoom.heading">ENTER ROOM CODE</h3>
             <p class="muted-copy" data-i18n="joinRoom.desc">
-              Type a friend’s room code below. Online connection will be enabled in a future phase.
+              Enter your friend’s room code below to join as Player 2 in the Waiting Lobby.
             </p>
 
             <form id="join-room-form" class="join-room-form" novalidate>
+              <label for="join-player-name" class="input-label" data-i18n="lobby.callsignLabel">PLAYER CALLSIGN (OPTIONAL)</label>
+              <input
+                id="join-player-name"
+                name="displayName"
+                type="text"
+                class="arcade-input"
+                maxlength="24"
+                autocomplete="off"
+                spellcheck="false"
+                data-i18n-placeholder="lobby.callsignPlaceholder"
+                placeholder="E.G. KAPTEN BIRU"
+              >
+
               <label for="room-code-input" class="input-label" data-i18n="joinRoom.inputLabel">ROOM CODE</label>
               <div class="join-input-row">
                 <input
@@ -230,20 +254,98 @@
                   name="roomCode"
                   type="text"
                   class="arcade-input"
-                  maxlength="8"
+                  maxlength="12"
                   autocomplete="off"
                   spellcheck="false"
                   inputmode="text"
                   data-i18n-placeholder="joinRoom.placeholder"
-                  placeholder="E.G. ASKAR1"
+                  placeholder="E.G. K7M4P2"
                 >
                 <button type="submit" id="btn-join-submit" class="arcade-btn arcade-btn-primary">
                   <span class="btn-arrow" aria-hidden="true">▶</span>
-                  <span data-i18n="joinRoom.joinBtn">JOIN ROOM</span>
+                  <span id="join-room-btn-label" data-i18n="joinRoom.joinBtn">JOIN ROOM</span>
                 </button>
               </div>
               <p id="join-room-feedback" class="form-feedback" role="status" aria-live="polite"></p>
             </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SCREEN 2D: ONLINE WAITING LOBBY (PHASE 8)
+         ========================================================= -->
+    <section id="screen-lobby" class="screen" aria-label="Online Waiting Lobby" aria-hidden="true">
+      <div class="subscreen-container pixel-panel lobby-panel">
+        <header class="subscreen-header">
+          <button type="button" id="btn-lobby-leave-top" class="arcade-btn arcade-btn-small" data-i18n="lobby.leaveShort">
+            ◀ LEAVE
+          </button>
+          <h2 class="subscreen-title" data-i18n="lobby.title">WAITING LOBBY</h2>
+          <span id="lobby-room-status" class="lobby-status-pill is-waiting">WAITING</span>
+        </header>
+
+        <div class="subscreen-body lobby-body">
+          <!-- Room Code & Live Connection Bar -->
+          <div class="lobby-code-card">
+            <div class="lobby-code-block">
+              <span class="preview-label" data-i18n="lobby.roomCodeLabel">ROOM CODE</span>
+              <strong id="lobby-room-code" class="lobby-code-value">------</strong>
+            </div>
+            <div class="lobby-code-actions">
+              <button type="button" id="btn-lobby-copy-code" class="arcade-btn arcade-btn-xs" data-i18n="lobby.copyBtn">
+                COPY CODE
+              </button>
+              <span id="lobby-conn-pill" class="conn-pill is-connected">
+                <span class="conn-dot" aria-hidden="true"></span>
+                <span id="lobby-conn-label">CONNECTED</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Two-Player Lobby Roster -->
+          <div class="lobby-players-grid">
+            <!-- Player 1 (Host) -->
+            <article id="lobby-p1-card" class="lobby-player-card is-p1">
+              <div class="lobby-player-head">
+                <span class="player-slot-badge p1-badge">P1</span>
+                <span id="lobby-p1-host-badge" class="host-badge" data-i18n="lobby.hostTag">★ HOST</span>
+                <span id="lobby-p1-conn" class="lobby-conn-tag is-online">ONLINE</span>
+              </div>
+              <strong id="lobby-p1-name" class="lobby-player-name">---</strong>
+              <span id="lobby-p1-ready" class="lobby-ready-badge is-not-ready">NOT READY</span>
+            </article>
+
+            <!-- Player 2 (Guest) -->
+            <article id="lobby-p2-card" class="lobby-player-card is-p2 is-empty">
+              <div class="lobby-player-head">
+                <span class="player-slot-badge p2-badge">P2</span>
+                <span class="guest-badge" data-i18n="lobby.guestTag">CHALLENGER</span>
+                <span id="lobby-p2-conn" class="lobby-conn-tag is-open">OPEN SLOT</span>
+              </div>
+              <strong id="lobby-p2-name" class="lobby-player-name">WAITING FOR PLAYER 2...</strong>
+              <span id="lobby-p2-ready" class="lobby-ready-badge is-waiting">WAITING...</span>
+            </article>
+          </div>
+
+          <!-- Dynamic Lobby Status / Notice Banner -->
+          <div id="lobby-notice-banner" class="lobby-notice-banner" role="status" aria-live="polite">
+            Share the Room Code with Player 2 to join!
+          </div>
+
+          <!-- Lobby Controls: Ready Toggle, Host-Only Start Match, Leave Room -->
+          <div class="lobby-actions-bar">
+            <button type="button" id="btn-lobby-ready" class="arcade-btn arcade-btn-primary">
+              <span id="lobby-ready-btn-label" data-i18n="lobby.readyBtn">READY UP</span>
+            </button>
+            <button type="button" id="btn-lobby-start" class="arcade-btn arcade-btn-primary lobby-start-btn" hidden disabled>
+              <span class="btn-arrow" aria-hidden="true">▶</span>
+              <span data-i18n="lobby.startMatchBtn">START MATCH</span>
+            </button>
+            <button type="button" id="btn-lobby-leave" class="arcade-btn" data-i18n="lobby.leaveBtn">
+              LEAVE ROOM
+            </button>
           </div>
         </div>
       </div>
@@ -488,7 +590,7 @@
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelVersion">VERSION</dt>
-              <dd data-i18n="about.valVersion">0.7.0</dd>
+              <dd data-i18n="about.valVersion">0.8.0</dd>
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelGenre">GENRE</dt>

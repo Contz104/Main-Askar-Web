@@ -21,6 +21,7 @@ import { AudioManager } from './audio.js';
 import { Game } from './game.js';
 import { UIController } from './ui.js';
 import { firebaseService } from './firebase.js';
+import { RoomManager } from './room-manager.js';
 import { t } from './i18n.js';
 
 async function bootstrap() {
@@ -39,6 +40,7 @@ async function bootstrap() {
   let combatUI = null;
   let matchFlow = null;
   let devTools = null;
+  let roomManager = null;
 
   const gestureState = new GestureStateManager({
     onChange: () => {
@@ -94,6 +96,26 @@ async function bootstrap() {
     },
     onRetryFirebase: () => {
       firebaseService.reconnect().catch(() => {});
+    },
+    onCreateRoom: (opts) => roomManager?.createRoom(opts),
+    onJoinRoom: (code, opts) => roomManager?.joinRoom(code, opts),
+    onToggleReady: () => roomManager?.toggleReady(),
+    onStartOnlineMatch: () => roomManager?.startMatch(),
+    onLeaveRoom: () => roomManager?.leaveRoom(),
+  });
+
+  // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start)
+  roomManager = new RoomManager({
+    firebaseService,
+    onRoomChange: (lobbySnap) => {
+      ui.syncLobbyUI(lobbySnap);
+    },
+    onRoomNotice: (notice) => {
+      if (notice?.code === 'MATCH_STARTING') {
+        audioManager.playSfx('uiStart');
+      } else if (notice?.code === 'ROOM_CLOSED') {
+        audioManager.playSfx('uiError');
+      }
     },
   });
 
@@ -223,6 +245,7 @@ async function bootstrap() {
     getCombatController: () => combatController,
     getMatchFlow: () => matchFlow,
     getFirebaseService: () => firebaseService,
+    getRoomManager: () => roomManager,
     enableDevMode: (on = true) => devTools?.setEnabled(on),
   };
 

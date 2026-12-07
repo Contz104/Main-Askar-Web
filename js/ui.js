@@ -33,6 +33,11 @@ export class UIController {
     onProceedNextRound,
     onRematch,
     onRetryFirebase,
+    onCreateRoom,
+    onJoinRoom,
+    onToggleReady,
+    onStartOnlineMatch,
+    onLeaveRoom,
   }) {
     this.audio = audioManager;
     this.onStartLocalMatch = onStartLocalMatch;
@@ -46,6 +51,11 @@ export class UIController {
     this.onProceedNextRound = onProceedNextRound;
     this.onRematch = onRematch;
     this.onRetryFirebase = onRetryFirebase;
+    this.onCreateRoom = onCreateRoom;
+    this.onJoinRoom = onJoinRoom;
+    this.onToggleReady = onToggleReady;
+    this.onStartOnlineMatch = onStartOnlineMatch;
+    this.onLeaveRoom = onLeaveRoom;
 
     this.settings = this._loadSettings();
     this.showArenaGuides = false;
@@ -55,6 +65,7 @@ export class UIController {
     this._lastPlayers = { p1: null, p2: null };
     this._lastFlowSnap = null;
     this._lastFirebaseSnap = null;
+    this._lastLobbySnap = null;
     this._eventsBound = false;
 
     this.screens = {
@@ -62,6 +73,7 @@ export class UIController {
       online: document.getElementById('screen-online'),
       'create-room': document.getElementById('screen-create-room'),
       'join-room': document.getElementById('screen-join-room'),
+      lobby: document.getElementById('screen-lobby'),
       'quick-match': document.getElementById('screen-quick-match'),
       'how-to-play': document.getElementById('screen-how-to-play'),
       settings: document.getElementById('screen-settings'),
@@ -75,10 +87,40 @@ export class UIController {
       loadingBarFill: document.getElementById('loading-bar-fill'),
       loadingStatusText: document.getElementById('loading-status-text'),
 
-      // Join Room
+      // Create & Join Room (Phase 8)
+      createRoomForm: document.getElementById('create-room-form'),
+      createPlayerName: document.getElementById('create-player-name'),
+      btnCreateRoomSubmit: document.getElementById('btn-create-room-submit'),
+      createRoomBtnLabel: document.getElementById('create-room-btn-label'),
+      createRoomFeedback: document.getElementById('create-room-feedback'),
+
       joinForm: document.getElementById('join-room-form'),
+      joinPlayerName: document.getElementById('join-player-name'),
       roomCodeInput: document.getElementById('room-code-input'),
+      btnJoinSubmit: document.getElementById('btn-join-submit'),
+      joinRoomBtnLabel: document.getElementById('join-room-btn-label'),
       joinFeedback: document.getElementById('join-room-feedback'),
+
+      // Waiting Lobby (Phase 8)
+      btnLobbyLeaveTop: document.getElementById('btn-lobby-leave-top'),
+      btnLobbyLeave: document.getElementById('btn-lobby-leave'),
+      btnLobbyCopyCode: document.getElementById('btn-lobby-copy-code'),
+      btnLobbyReady: document.getElementById('btn-lobby-ready'),
+      lobbyReadyBtnLabel: document.getElementById('lobby-ready-btn-label'),
+      btnLobbyStart: document.getElementById('btn-lobby-start'),
+      lobbyRoomStatus: document.getElementById('lobby-room-status'),
+      lobbyRoomCode: document.getElementById('lobby-room-code'),
+      lobbyConnPill: document.getElementById('lobby-conn-pill'),
+      lobbyConnLabel: document.getElementById('lobby-conn-label'),
+      lobbyP1Card: document.getElementById('lobby-p1-card'),
+      lobbyP1Conn: document.getElementById('lobby-p1-conn'),
+      lobbyP1Name: document.getElementById('lobby-p1-name'),
+      lobbyP1Ready: document.getElementById('lobby-p1-ready'),
+      lobbyP2Card: document.getElementById('lobby-p2-card'),
+      lobbyP2Conn: document.getElementById('lobby-p2-conn'),
+      lobbyP2Name: document.getElementById('lobby-p2-name'),
+      lobbyP2Ready: document.getElementById('lobby-p2-ready'),
+      lobbyNoticeBanner: document.getElementById('lobby-notice-banner'),
 
       // Settings (4 focused controls)
       settingBgm: document.getElementById('setting-bgm'),
@@ -217,6 +259,9 @@ export class UIController {
     if (this._lastFirebaseSnap) {
       this.syncFirebaseStatus(this._lastFirebaseSnap);
     }
+    if (this._lastLobbySnap) {
+      this.syncLobbyUI(this._lastLobbySnap);
+    }
     this.onLanguageChange?.(this.settings.language);
   }
 
@@ -315,6 +360,40 @@ export class UIController {
       this.onRetryFirebase?.();
     });
 
+    // Phase 8 Create Room Form
+    this.elements.createRoomForm?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      this._handleCreateRoomSubmit();
+    });
+
+    // Phase 8 Waiting Lobby Controls
+    this.elements.btnLobbyCopyCode?.addEventListener('click', () => {
+      this._handleCopyRoomCode();
+    });
+
+    this.elements.btnLobbyReady?.addEventListener('click', async () => {
+      this.audio.playSfx('uiClick');
+      const res = await this.onToggleReady?.();
+      if (res && !res.ok) {
+        this.audio.playSfx('uiError');
+      }
+    });
+
+    this.elements.btnLobbyStart?.addEventListener('click', async () => {
+      const res = await this.onStartOnlineMatch?.();
+      this.audio.playSfx(res?.ok ? 'uiStart' : 'uiError');
+    });
+
+    const handleLeaveLobby = async () => {
+      this.audio.playSfx('uiBack');
+      await this.onLeaveRoom?.();
+      if (this.navigation.currentScreen === 'lobby') {
+        this.navigation.goTo('online');
+      }
+    };
+    this.elements.btnLobbyLeaveTop?.addEventListener('click', handleLeaveLobby);
+    this.elements.btnLobbyLeave?.addEventListener('click', handleLeaveLobby);
+
     // Single delegated pointer press feedback for mouse & touchscreen
     let activePressed = null;
     const clearPressed = () => {
@@ -404,7 +483,15 @@ export class UIController {
       this.onEnterArena?.();
     }
 
-    // Clear stale Join Room feedback when entering/leaving Join Room
+    if (prevScreen === 'lobby' && nextScreen !== 'lobby') {
+      this.onLeaveRoom?.();
+    }
+
+    // Clear stale Create/Join Room feedback when entering those screens
+    if (nextScreen === 'create-room' && this.elements.createRoomFeedback) {
+      this.elements.createRoomFeedback.textContent = '';
+      this.elements.createRoomFeedback.className = 'form-feedback';
+    }
     if (nextScreen === 'join-room' && this.elements.joinFeedback) {
       this.elements.joinFeedback.textContent = '';
       this.elements.joinFeedback.className = 'form-feedback';
@@ -412,12 +499,65 @@ export class UIController {
     }
   }
 
-  _handleJoinRoomSubmit() {
+  _translateRoomError(code, roomCode = '') {
+    const lang = this.settings.language;
+    const map = {
+      EMPTY_CODE: 'joinRoom.errEmpty',
+      INVALID_CODE: 'joinRoom.errShort',
+      ROOM_NOT_FOUND: 'joinRoom.errNotFound',
+      ROOM_FULL: 'joinRoom.errFull',
+      ROOM_CLOSED: 'joinRoom.errClosed',
+      ROOM_EXPIRED: 'joinRoom.errExpired',
+      ROOM_STARTING: 'joinRoom.errStarting',
+      NOT_CONNECTED: 'joinRoom.errOffline',
+      PERMISSION_DENIED: 'joinRoom.errPermission',
+    };
+    return t(lang, map[code] || 'joinRoom.errGeneric', { code: roomCode });
+  }
+
+  async _handleCreateRoomSubmit() {
+    const btn = this.elements.btnCreateRoomSubmit;
+    const label = this.elements.createRoomBtnLabel;
+    const feedback = this.elements.createRoomFeedback;
+    const lang = this.settings.language;
+    if (!btn || btn.disabled) return;
+
+    const displayName = this.elements.createPlayerName?.value?.trim() || '';
+
+    btn.disabled = true;
+    if (label) label.textContent = t(lang, 'createRoom.creating');
+    if (feedback) {
+      feedback.textContent = '';
+      feedback.className = 'form-feedback';
+    }
+
+    try {
+      const res = await this.onCreateRoom?.({ displayName });
+      if (res?.ok) {
+        this.audio.playSfx('uiStart');
+        this.navigation.goTo('lobby');
+      } else {
+        this.audio.playSfx('uiError');
+        if (feedback) {
+          feedback.className = 'form-feedback is-error';
+          feedback.textContent = this._translateRoomError(res?.code);
+        }
+      }
+    } finally {
+      btn.disabled = false;
+      if (label) label.textContent = t(this.settings.language, 'createRoom.createBtn');
+    }
+  }
+
+  async _handleJoinRoomSubmit() {
     const input = this.elements.roomCodeInput;
     const feedback = this.elements.joinFeedback;
+    const btn = this.elements.btnJoinSubmit;
+    const label = this.elements.joinRoomBtnLabel;
     if (!input || !feedback) return;
 
     const code = input.value.trim().toUpperCase();
+    const displayName = this.elements.joinPlayerName?.value?.trim() || '';
     const lang = this.settings.language;
 
     if (!code) {
@@ -439,9 +579,201 @@ export class UIController {
     }
 
     input.classList.remove('is-invalid');
-    feedback.className = 'form-feedback is-success';
-    feedback.textContent = t(lang, 'joinRoom.placeholderResult', { code });
+    feedback.className = 'form-feedback';
+    feedback.textContent = '';
+
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = t(lang, 'joinRoom.joining');
+
+    try {
+      const res = await this.onJoinRoom?.(code, { displayName });
+      if (res?.ok) {
+        this.audio.playSfx('uiStart');
+        this.navigation.goTo('lobby');
+      } else {
+        input.classList.add('is-invalid');
+        feedback.className = 'form-feedback is-error';
+        feedback.textContent = this._translateRoomError(res?.code, code);
+        this.audio.playSfx('uiError');
+        input.focus();
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+      if (label) label.textContent = t(this.settings.language, 'joinRoom.joinBtn');
+    }
+  }
+
+  async _handleCopyRoomCode() {
+    const code = this._lastLobbySnap?.roomCode;
+    const btn = this.elements.btnLobbyCopyCode;
+    if (!code || !btn) return;
     this.audio.playSfx('uiClick');
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // Fallback copy for restricted environments
+    }
+    btn.textContent = t(this.settings.language, 'lobby.copiedBtn');
+    clearTimeout(this._copyTimer);
+    this._copyTimer = setTimeout(() => {
+      btn.textContent = t(this.settings.language, 'lobby.copyBtn');
+    }, 1500);
+  }
+
+  /**
+   * Synchronize Phase 8 Online Waiting Lobby UI with live Firebase room snapshot.
+   */
+  syncLobbyUI(lobby) {
+    if (!lobby) return;
+    this._lastLobbySnap = lobby;
+    const lang = this.settings.language;
+
+    if (this.elements.lobbyRoomCode) {
+      this.elements.lobbyRoomCode.textContent = lobby.roomCode || '------';
+    }
+
+    // Room status badge (WAITING / READY / STARTING / CLOSED)
+    const status = lobby.status || 'WAITING';
+    if (this.elements.lobbyRoomStatus) {
+      this.elements.lobbyRoomStatus.textContent = t(lang, `lobby.status${status}`);
+      this.elements.lobbyRoomStatus.className =
+        'lobby-status-pill ' +
+        (status === 'READY'
+          ? 'is-ready'
+          : status === 'STARTING'
+            ? 'is-starting'
+            : status === 'CLOSED'
+              ? 'is-closed'
+              : 'is-waiting');
+    }
+
+    // Lobby connection pill
+    const connState = lobby.connectionStatus || 'DISCONNECTED';
+    if (this.elements.lobbyConnPill) {
+      this.elements.lobbyConnPill.className =
+        'conn-pill ' +
+        (connState === 'CONNECTED'
+          ? 'is-connected'
+          : connState === 'CONNECTING'
+            ? 'is-connecting'
+            : connState === 'CONNECTION_ERROR'
+              ? 'is-error'
+              : 'is-disconnected');
+    }
+    if (this.elements.lobbyConnLabel) {
+      const cKey =
+        connState === 'CONNECTED'
+          ? 'firebase.statusConnected'
+          : connState === 'CONNECTING'
+            ? 'firebase.statusConnecting'
+            : connState === 'CONNECTION_ERROR'
+              ? 'firebase.statusError'
+              : 'firebase.statusDisconnected';
+      this.elements.lobbyConnLabel.textContent = t(lang, cKey);
+    }
+
+    const youSuffix = ` ${t(lang, 'lobby.youTag')}`;
+
+    // Player 1 card (Host)
+    const p1 = lobby.player1;
+    if (this.elements.lobbyP1Name) {
+      const name = p1?.displayName || '---';
+      this.elements.lobbyP1Name.textContent =
+        p1 && p1.uid === lobby.localUid ? `${name}${youSuffix}` : name;
+    }
+    if (this.elements.lobbyP1Conn) {
+      const online = Boolean(p1?.connected);
+      this.elements.lobbyP1Conn.textContent = t(lang, online ? 'lobby.online' : 'lobby.offline');
+      this.elements.lobbyP1Conn.className = `lobby-conn-tag ${online ? 'is-online' : 'is-offline'}`;
+    }
+    if (this.elements.lobbyP1Ready) {
+      const rdy = Boolean(p1?.ready);
+      this.elements.lobbyP1Ready.textContent = t(lang, rdy ? 'lobby.ready' : 'lobby.notReady');
+      this.elements.lobbyP1Ready.className = `lobby-ready-badge ${rdy ? 'is-ready' : 'is-not-ready'}`;
+    }
+    this.elements.lobbyP1Card?.classList.toggle('is-ready-card', Boolean(p1?.ready && p1?.connected));
+
+    // Player 2 card (Guest)
+    const p2 = lobby.player2;
+    this.elements.lobbyP2Card?.classList.toggle('is-empty', !p2);
+    this.elements.lobbyP2Card?.classList.toggle('is-ready-card', Boolean(p2?.ready && p2?.connected));
+    if (this.elements.lobbyP2Name) {
+      if (!p2) {
+        this.elements.lobbyP2Name.textContent = t(lang, 'lobby.waitingP2');
+      } else {
+        this.elements.lobbyP2Name.textContent =
+          p2.uid === lobby.localUid ? `${p2.displayName}${youSuffix}` : p2.displayName;
+      }
+    }
+    if (this.elements.lobbyP2Conn) {
+      if (!p2) {
+        this.elements.lobbyP2Conn.textContent = t(lang, 'lobby.openSlot');
+        this.elements.lobbyP2Conn.className = 'lobby-conn-tag is-open';
+      } else {
+        const online = Boolean(p2.connected);
+        this.elements.lobbyP2Conn.textContent = t(lang, online ? 'lobby.online' : 'lobby.offline');
+        this.elements.lobbyP2Conn.className = `lobby-conn-tag ${online ? 'is-online' : 'is-offline'}`;
+      }
+    }
+    if (this.elements.lobbyP2Ready) {
+      if (!p2) {
+        this.elements.lobbyP2Ready.textContent = t(lang, 'lobby.waiting');
+        this.elements.lobbyP2Ready.className = 'lobby-ready-badge is-waiting';
+      } else {
+        const rdy = Boolean(p2.ready);
+        this.elements.lobbyP2Ready.textContent = t(lang, rdy ? 'lobby.ready' : 'lobby.notReady');
+        this.elements.lobbyP2Ready.className = `lobby-ready-badge ${rdy ? 'is-ready' : 'is-not-ready'}`;
+      }
+    }
+
+    // Dynamic lobby notice banner
+    if (this.elements.lobbyNoticeBanner) {
+      let noticeText = '';
+      let noticeClass = 'lobby-notice-banner';
+      if (status === 'CLOSED') {
+        noticeText = t(lang, 'lobby.noticeClosed');
+        noticeClass += ' is-error';
+      } else if (status === 'STARTING') {
+        noticeText = t(lang, 'lobby.noticeStarting');
+        noticeClass += ' is-success';
+      } else if (!p2) {
+        noticeText = t(lang, 'lobby.noticeWaitingP2', { code: lobby.roomCode || '------' });
+      } else if (!lobby.bothConnected) {
+        noticeText = t(lang, 'lobby.noticeDisconnected');
+        noticeClass += ' is-error';
+      } else if (lobby.bothReady) {
+        noticeText = t(lang, lobby.isHost ? 'lobby.noticeHostCanStart' : 'lobby.noticeWaitHostStart');
+        noticeClass += ' is-success';
+      } else {
+        noticeText = t(lang, 'lobby.noticeNeedReady');
+      }
+      this.elements.lobbyNoticeBanner.textContent = noticeText;
+      this.elements.lobbyNoticeBanner.className = noticeClass;
+    }
+
+    // Ready button
+    const locked =
+      !lobby.inRoom ||
+      status === 'CLOSED' ||
+      status === 'STARTING' ||
+      connState !== 'CONNECTED';
+
+    if (this.elements.btnLobbyReady) {
+      this.elements.btnLobbyReady.disabled = locked;
+      this.elements.btnLobbyReady.classList.toggle('is-selected', Boolean(lobby.localReady));
+    }
+    if (this.elements.lobbyReadyBtnLabel) {
+      this.elements.lobbyReadyBtnLabel.textContent = t(
+        lang,
+        lobby.localReady ? 'lobby.unreadyBtn' : 'lobby.readyBtn'
+      );
+    }
+
+    // Host-Only Start Match button
+    if (this.elements.btnLobbyStart) {
+      this.elements.btnLobbyStart.hidden = !lobby.isHost;
+      this.elements.btnLobbyStart.disabled = !lobby.canStartMatch;
+    }
   }
 
   _isFullscreenSupported() {

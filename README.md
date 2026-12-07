@@ -6,10 +6,10 @@ A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian chil
 
 ## Project Status
 
-- **Current Phase:** Phase 7 — Firebase Integration (`v0.7.0`)
+- **Current Phase:** Phase 8 — Online Room System (`v0.8.0`)
 - **Developer:** Starless Studio
-- **Implemented:** Complete Phase 1–6 Local 1v1 game simulation PLUS the **Firebase Realtime Database & Anonymous Authentication** backend foundation (`js/firebase-config.js`, `js/firebase.js`, `database.rules.json`), live connection status indicators (`CONNECTED`, `CONNECTING`, `DISCONNECTED`, `CONNECTION ERROR`) with retry button, and reusable Realtime Database sync helpers (`writePlayerData`, `readRoomData`, `listenRoomUpdates`, `updatePresence`, `clearSessionData`). Local 1v1 gameplay works 100% offline even before Firebase is configured.
-- **Deferred to Future Phases:** Online room creation/joining logic, real-time matchmaking, and networked online combat synchronization.
+- **Implemented:** Complete Phase 1–7 Local 1v1 game simulation (with simultaneous secret confirm & reveal combat) + Firebase Spark Realtime Database & Anonymous Auth foundation + **Phase 8 Online Room System** (`js/room-manager.js`, updated `database.rules.json`): private room creation with unique 6-character codes, room joining with full validation (exists, max 2 players, closed/expired checks), live Waiting Lobby UI, per-player Ready system, Host-only match start, and `onDisconnect` reconnect handling.
+- **Deferred to Future Phases:** Online combat synchronization (Phase 9) and automatic Quick Match matchmaking.
 
 ---
 
@@ -57,7 +57,8 @@ main-askar-online/
 │   ├── game.js                 # Arena lifecycle, render loop & unified mouse/touch input
 │   ├── ui.js                   # Menu UI, Join Room validation, settings persistence, HUD & Firebase status sync
 │   ├── firebase-config.js      # Centralized Firebase Web SDK URLs, Spark config & DB paths
-│   └── firebase.js             # Firebase Realtime Database service, Anonymous Auth & sync helpers
+│   ├── firebase.js             # Firebase Realtime Database service, Anonymous Auth & sync helpers
+│   └── room-manager.js         # Phase 8 Online Room creation, joining, lobby, ready & presence sync
 ├── assets/
 │   ├── characters/
 │   │   ├── player1-idle.png
@@ -179,12 +180,15 @@ All assets and scripts use relative paths (`./assets/...`, `./js/...`, `./css/..
 │   ├── online        (boolean, auto-removed via onDisconnect)
 │   ├── lastChanged   (number, epoch ms)
 │   └── currentRoomId (optional string, <= 12 chars)
-├── rooms/{roomId}    (prepared for future multiplayer phases)
-│   ├── hostUid       (string, immutable)
-│   ├── guestUid      (optional string)
-│   ├── status        ('waiting' | 'ready' | 'playing' | 'closed')
-│   ├── createdAt     (number, immutable)
-│   └── matchId       (optional string)
+├── rooms/{roomCode}  (Phase 8 live private 1v1 rooms — max 2 players)
+│   ├── hostId        (string, immutable auth.uid)
+│   ├── status        ('WAITING' | 'READY' | 'STARTING' | 'CLOSED')
+│   ├── createdAt     (number, immutable epoch ms)
+│   ├── updatedAt     (number, epoch ms)
+│   ├── expiresAt     (number, immutable epoch ms)
+│   └── players/
+│       ├── player1/  { uid, displayName, role: 'host', ready, connected, joinedAt, lastSeen }
+│       └── player2/  { uid, displayName, role: 'guest', ready, connected, joinedAt, lastSeen }
 └── matches/{matchId} (prepared for future multiplayer phases)
     ├── player1Uid    (string, immutable)
     ├── player2Uid    (string, immutable)

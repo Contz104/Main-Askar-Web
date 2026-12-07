@@ -122,6 +122,24 @@ export class FirebaseService {
   }
 
   /**
+   * Expose the active authenticated Firebase Realtime Database context
+   * for modular services (such as Phase 8 RoomManager) when connected.
+   */
+  getDatabaseContext() {
+    const guard = this._requireConnectedSession();
+    if (!guard.ok) {
+      return { ok: false, error: guard.error };
+    }
+    return {
+      ok: true,
+      db: this._db,
+      sdk: this._sdk.database,
+      uid: this.session.uid,
+      displayName: this.session.displayName || sanitizeDisplayName('', this.session.uid),
+    };
+  }
+
+  /**
    * Initialize Firebase Realtime Database and Anonymous Authentication.
    * Non-blocking for local gameplay: if unconfigured or unreachable, degrades cleanly.
    *
