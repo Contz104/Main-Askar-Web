@@ -22,8 +22,8 @@ import { TurnAlertManager } from './turn-alert.js?v=0.9.5';
 import { Game } from './game.js?v=0.9.5';
 import { UIController } from './ui.js?v=0.9.6';
 import { firebaseService } from './firebase.js';
-import { RoomManager } from './room-manager.js?v=0.9.5';
-import { OnlineMatchManager } from './online-match.js?v=0.9.5';
+import { RoomManager } from './room-manager.js?v=0.9.7';
+import { OnlineMatchManager } from './online-match.js?v=0.9.7';
 import { t } from './i18n.js?v=0.9.6';
 
 async function bootstrap() {
@@ -72,11 +72,21 @@ async function bootstrap() {
     },
     onReturnToMenu: () => {
       if (onlineMatch?.isActive) {
-        // Leave locally without deleting active match so player can reconnect if desired
-        onlineMatch.leaveMatch({ clearSaved: false });
+        const st = onlineMatch.matchData?.status;
+        const isEnded = st === 'MATCH_OVER' || st === 'ABANDONED' || st === 'CLOSED';
+        // Leave locally without deleting active match so player can reconnect if still active
+        onlineMatch.leaveMatch({ clearSaved: isEnded });
+        roomManager?.detachLocalRoom();
         ui.navigation.goHome();
-        onlineMatch.checkReconnectableSession().then((info) => ui.showReconnectBanner(info));
+        if (isEnded) {
+          ui.hideReconnectBanner();
+        } else {
+          onlineMatch.checkReconnectableSession().then((info) => {
+            if (info?.available) ui.showReconnectBanner(info);
+          });
+        }
       } else {
+        roomManager?.detachLocalRoom();
         matchFlow?.returnToMenu();
       }
     },
@@ -87,8 +97,17 @@ async function bootstrap() {
       game?.stop();
       if (onlineMatch?.isActive) {
         if (ui.navigation.currentScreen !== 'match-result') {
-          onlineMatch.leaveMatch({ clearSaved: false });
-          onlineMatch.checkReconnectableSession().then((info) => ui.showReconnectBanner(info));
+          const st = onlineMatch.matchData?.status;
+          const isEnded = st === 'MATCH_OVER' || st === 'ABANDONED' || st === 'CLOSED';
+          onlineMatch.leaveMatch({ clearSaved: isEnded });
+          roomManager?.detachLocalRoom();
+          if (isEnded) {
+            ui.hideReconnectBanner();
+          } else {
+            onlineMatch.checkReconnectableSession().then((info) => {
+              if (info?.available) ui.showReconnectBanner(info);
+            });
+          }
         }
       } else {
         matchFlow?.handleArenaExited();
@@ -186,6 +205,7 @@ async function bootstrap() {
   });
 
   // Phase 8: Centralized Online Room Manager (Create/Join/Lobby/Ready/Host Start -> Phase 9 Arena handoff)
+  let lastAutoEnteredMatchId = null;
   roomManager = new RoomManager({
     firebaseService,
     onRoomChange: (lobbySnap) => {
@@ -195,10 +215,12 @@ async function bootstrap() {
         !lobbySnap.isBusy &&
         lobbySnap.status === 'STARTING' &&
         lobbySnap.matchId &&
-        !onlineMatch.isActive
+        lobbySnap.matchId !== lastAutoEnteredMatchId &&
+        (!onlineMatch.isActive || onlineMatch.matchId !== lobbySnap.matchId)
       ) {
+        lastAutoEnteredMatchId = lobbySnap.matchId;
         ui._setDockTab('combat');
-        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => { });
+        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => {});
       }
     },
     onRoomNotice: (notice) => {

@@ -607,15 +607,6 @@ export class OnlineMatchManager {
       this._matchUnsubscribe = null;
     }
 
-    if (this._disconnectHandle) {
-      try {
-        await this._disconnectHandle.cancel();
-      } catch {
-        // Ignore
-      }
-      this._disconnectHandle = null;
-    }
-
     const wasActive = this.isActive;
     const oldMatchId = this.matchId;
     const oldRole = this.localRole;
@@ -630,6 +621,8 @@ export class OnlineMatchManager {
       this.clearSavedSession();
     }
 
+    // Reset active flags SYNCHRONOUSLY before awaiting Firebase cleanup so navigation
+    // and listeners immediately know the player has exited the match.
     this.isActive = false;
     this.matchId = null;
     this.roomCode = null;
@@ -643,6 +636,16 @@ export class OnlineMatchManager {
     this._awaitingOwnActionWrite = false;
     this._resolvingTurnKey = null;
     this._isPlayingActionAnim = false;
+
+    const disconnectHandle = this._disconnectHandle;
+    this._disconnectHandle = null;
+    if (disconnectHandle) {
+      try {
+        await disconnectHandle.cancel();
+      } catch {
+        // Ignore
+      }
+    }
 
     if (wasActive && oldMatchId && oldRole) {
       const ctx = this.firebase.getDatabaseContext();

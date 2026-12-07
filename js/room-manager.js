@@ -481,6 +481,27 @@ export class RoomManager {
   }
 
   /**
+   * Detach the local room listener & local room state without modifying Firebase.
+   * Used when leaving an online match to Main Menu so stale STARTING room snapshots
+   * never pull the player back into a finished or exited Arena, while preserving
+   * active matches for Room Code reconnection.
+   */
+  detachLocalRoom({ silent = true } = {}) {
+    this._detachRoomListener();
+    if (this._disconnectHandle) {
+      this._disconnectHandle.cancel().catch(() => {});
+      this._disconnectHandle = null;
+    }
+    this.currentRoomCode = null;
+    this.currentRoom = null;
+    this.localRole = null;
+    this._wasDisconnectedInRoom = false;
+    if (!silent) {
+      this._emit();
+    }
+  }
+
+  /**
    * Safely leave the active room:
    * - Cancels onDisconnect hooks first
    * - Host leaving sets room status to CLOSED
