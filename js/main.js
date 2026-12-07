@@ -14,17 +14,17 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js?v=0.9.5';
-import { CombatUI } from './combat-ui.js?v=0.9.6';
+import { CombatUI } from './combat-ui.js?v=0.9.8';
 import { MatchFlowController } from './match-flow.js?v=0.9.6';
 import { DevToolsController } from './dev-tools.js';
 import { AudioManager } from './audio.js?v=0.9.5';
 import { TurnAlertManager } from './turn-alert.js?v=0.9.5';
 import { Game } from './game.js?v=0.9.5';
-import { UIController } from './ui.js?v=0.9.6';
+import { UIController } from './ui.js?v=0.9.8';
 import { firebaseService } from './firebase.js';
-import { RoomManager } from './room-manager.js?v=0.9.7';
-import { OnlineMatchManager } from './online-match.js?v=0.9.7';
-import { t } from './i18n.js?v=0.9.6';
+import { RoomManager } from './room-manager.js?v=0.9.8';
+import { OnlineMatchManager } from './online-match.js?v=0.9.8';
+import { t } from './i18n.js?v=0.9.8';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -65,26 +65,17 @@ async function bootstrap() {
   const ui = new UIController({
     audioManager,
     onStartLocalMatch: (modeId = 'BEST_OF_3') => {
-      onlineMatch?.leaveMatch({ silent: true, clearSaved: false });
+      onlineMatch?.leaveMatch({ silent: true });
+      roomManager?.detachLocalRoom();
       combatController.setGameMode(modeId);
       ui._setDockTab('combat');
       matchFlow?.startLocalMatch();
     },
     onReturnToMenu: () => {
       if (onlineMatch?.isActive) {
-        const st = onlineMatch.matchData?.status;
-        const isEnded = st === 'MATCH_OVER' || st === 'ABANDONED' || st === 'CLOSED';
-        // Leave locally without deleting active match so player can reconnect if still active
-        onlineMatch.leaveMatch({ clearSaved: isEnded });
+        onlineMatch.leaveMatch();
         roomManager?.detachLocalRoom();
         ui.navigation.goHome();
-        if (isEnded) {
-          ui.hideReconnectBanner();
-        } else {
-          onlineMatch.checkReconnectableSession().then((info) => {
-            if (info?.available) ui.showReconnectBanner(info);
-          });
-        }
       } else {
         roomManager?.detachLocalRoom();
         matchFlow?.returnToMenu();
@@ -97,17 +88,8 @@ async function bootstrap() {
       game?.stop();
       if (onlineMatch?.isActive) {
         if (ui.navigation.currentScreen !== 'match-result') {
-          const st = onlineMatch.matchData?.status;
-          const isEnded = st === 'MATCH_OVER' || st === 'ABANDONED' || st === 'CLOSED';
-          onlineMatch.leaveMatch({ clearSaved: isEnded });
+          onlineMatch.leaveMatch();
           roomManager?.detachLocalRoom();
-          if (isEnded) {
-            ui.hideReconnectBanner();
-          } else {
-            onlineMatch.checkReconnectableSession().then((info) => {
-              if (info?.available) ui.showReconnectBanner(info);
-            });
-          }
         }
       } else {
         matchFlow?.handleArenaExited();
@@ -163,28 +145,10 @@ async function bootstrap() {
       return roomManager.startMatch(initRes.matchId);
     },
     onLeaveRoom: () => roomManager?.leaveRoom(),
-    onRequestEndMatch: () => onlineMatch?.requestEndMatch(),
-    onReconnectSavedMatch: async () => {
-      if (!onlineMatch) return { ok: false };
-      ui._setDockTab('combat');
-      const res = await onlineMatch.reconnectSavedMatch();
-      if (res?.ok) {
-        ui.hideReconnectBanner();
-      }
-      return res;
-    },
-    onDismissReconnect: () => {
-      onlineMatch?.clearSavedSession();
-    },
-    onRejoinMatchById: async (matchId) => {
-      if (!onlineMatch) return { ok: false };
-      ui._setDockTab('combat');
-      const res = await onlineMatch.enterMatch(matchId);
-      if (res?.ok) {
-        ui.hideReconnectBanner();
-      }
-      return res;
-    },
+    onClaimVictory: () => onlineMatch?.claimVictory(),
+    onRequestEndGame: () => onlineMatch?.requestEndGame(),
+    onAcceptEndGame: () => onlineMatch?.acceptEndGameRequest(),
+    onDeclineEndGame: () => onlineMatch?.declineEndGameRequest(),
   });
 
   turnAlert.setLanguage(ui.settings.turnAlertLang || ui.settings.language);
@@ -220,7 +184,7 @@ async function bootstrap() {
       ) {
         lastAutoEnteredMatchId = lobbySnap.matchId;
         ui._setDockTab('combat');
-        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => {});
+        onlineMatch.enterMatch(lobbySnap.matchId).catch(() => { });
       }
     },
     onRoomNotice: (notice) => {
@@ -235,13 +199,6 @@ async function bootstrap() {
   // Subscribe UI to Firebase Spark connection state & kick off non-blocking init
   firebaseService.onStatusChange((snap) => {
     ui.syncFirebaseStatus(snap);
-    if (snap.status === 'CONNECTED' && !onlineMatch?.isActive) {
-      onlineMatch?.checkReconnectableSession().then((info) => {
-        if (info?.available) {
-          ui.showReconnectBanner(info);
-        }
-      });
-    }
   });
   firebaseService.init().catch(() => {
     // Connection errors are handled internally via CONNECTION_ERROR state

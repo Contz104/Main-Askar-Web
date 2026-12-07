@@ -263,25 +263,9 @@ export class RoomManager {
       const p2 = room.players?.player2 || null;
       const safeName = sanitizePlayerName(displayName || ctx.displayName, ctx.uid);
 
-      // Phase 9.5: If match already started and caller is an authenticated participant, rejoin match directly!
-      if (
-        room.status === ROOM_STATUSES.STARTING &&
-        room.matchId &&
-        (p1?.uid === ctx.uid || p2?.uid === ctx.uid)
-      ) {
-        const role = p1?.uid === ctx.uid ? 'player1' : 'player2';
-        this.currentRoomCode = roomCode;
-        this.currentRoom = room;
-        this.localRole = role;
-        this._emit();
-        return {
-          ok: true,
-          rejoinMatch: true,
-          roomCode,
-          matchId: room.matchId,
-          role,
-          gameMode: room.gameMode || GAME_MODES.BEST_OF_3,
-        };
+      // Reject joining if the match has already started (no match reconnection / rejoin by code)
+      if (room.status === ROOM_STATUSES.STARTING) {
+        return { ok: false, code: 'ROOM_STARTING', message: 'This match has already started.' };
       }
 
       // Allow Host to reconnect into their own existing waiting room

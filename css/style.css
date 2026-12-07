@@ -2570,41 +2570,45 @@ body.scanlines-on .crt-overlay {
 }
 
 /* ==========================================================================
-   PHASE 9.5: RECONNECT BANNER, GAME MODE CARDS & 20S TURN TIMER
+   DISCONNECT CLAIM VICTORY & END GAME REQUEST BANNER
    ========================================================================== */
-.reconnect-banner {
+.arena-end-request-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  background: linear-gradient(180deg, rgba(66, 48, 12, 0.94), rgba(24, 18, 6, 0.98));
-  border: 3px solid var(--gold-bright);
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, rgba(66, 48, 12, 0.96), rgba(24, 18, 6, 0.98));
+  border: 2px solid var(--gold-bright);
   box-shadow: inset 0 0 0 2px #050806;
 }
 
-.reconnect-banner[hidden] {
+.arena-end-request-banner[hidden],
+.arena-end-request-actions[hidden] {
   display: none;
 }
 
-.reconnect-banner-text {
-  display: flex;
-  flex-direction: column;
+.arena-end-request-banner.is-info {
+  border-color: var(--gold-dim);
+  background: linear-gradient(180deg, rgba(18, 36, 25, 0.96), rgba(9, 18, 12, 0.98));
+}
+
+.arena-end-request-text {
+  font-family: var(--font-pixel);
+  font-size: 0.44rem;
+  line-height: 1.5;
+  color: var(--gold-bright);
+}
+
+.arena-end-request-actions {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
-.reconnect-banner-text p {
-  margin: 0;
-  font-size: 0.96rem;
-  color: var(--text-light);
-}
-
-.reconnect-banner-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.btn-claim-victory {
+  border-color: var(--gold-bright);
 }
 
 .mode-select-grid {

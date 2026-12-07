@@ -46,7 +46,9 @@ export class NavigationManager {
     document.addEventListener('keydown', this._handleKeyDown);
 
     const hashScreen = window.location.hash.replace(/^#/, '');
-    const initial = this._isValidScreen(hashScreen) ? hashScreen : 'menu';
+    const volatileScreens = new Set(['arena', 'lobby', 'match-result']);
+    const initial =
+      this._isValidScreen(hashScreen) && !volatileScreens.has(hashScreen) ? hashScreen : 'menu';
 
     try {
       window.history.replaceState({ screen: initial }, '', `#${initial}`);

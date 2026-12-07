@@ -10,7 +10,7 @@ import {
   COMBAT_PHASES,
   listCombatActions,
 } from './combat-config.js';
-import { t } from './i18n.js?v=0.9.6';
+import { t } from './i18n.js?v=0.9.8';
 
 export class CombatUI {
   /**
@@ -268,16 +268,16 @@ export class CombatUI {
 
   _formatCombatMessage(snap, event) {
     const lang = this.lang;
-    if (event?.type === 'MATCH_ABANDONED') {
-      return t(lang, 'onlineMatch.abandonedSub');
+    if (event?.type === 'ENDED_BY_AGREEMENT') {
+      return t(lang, 'onlineMatch.endedByAgreementSub');
     }
-    if (event?.type === 'MATCH_ENDED_MUTUAL') {
-      return t(lang, 'onlineMatch.closedMutualSub');
-    }
-    if (event?.type === 'OPPONENT_FORFEIT') {
-      return t(lang, 'onlineMatch.forfeitWin', {
-        winner: this._getPlayerName(event.matchWinner || event.actor, snap),
-      });
+    if (event?.type === 'VICTORY_CLAIMED') {
+      return t(
+        lang,
+        snap.online?.localWon
+          ? 'onlineMatch.victoryClaimedWinnerSub'
+          : 'onlineMatch.victoryClaimedLoserSub'
+      );
     }
 
     if (snap.online?.isOnline && snap.phase === COMBAT_PHASES.ACTIVE_TURN) {

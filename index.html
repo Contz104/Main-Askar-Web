@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.9.6">
+  <link rel="stylesheet" href="./css/style.css?v=0.9.8">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -134,23 +134,6 @@
             <button type="button" id="btn-firebase-retry" class="arcade-btn arcade-btn-xs" data-i18n="firebase.retryBtn" hidden>
               RETRY
             </button>
-          </div>
-
-          <!-- Phase 9.5: Active Match Reconnect Banner (shown automatically if saved match is active) -->
-          <div id="reconnect-match-banner" class="reconnect-banner" role="status" aria-live="polite" hidden>
-            <div class="reconnect-banner-text">
-              <span class="badge-gold" data-i18n="reconnect.badge">ACTIVE MATCH FOUND</span>
-              <p id="reconnect-match-detail">Room ------ is still active. Reconnect now?</p>
-            </div>
-            <div class="reconnect-banner-actions">
-              <button type="button" id="btn-reconnect-match" class="arcade-btn arcade-btn-small arcade-btn-primary">
-                <span class="btn-arrow" aria-hidden="true">▶</span>
-                <span data-i18n="reconnect.rejoinBtn">RECONNECT MATCH</span>
-              </button>
-              <button type="button" id="btn-dismiss-reconnect" class="arcade-btn arcade-btn-xs" data-i18n="reconnect.dismissBtn">
-                DISMISS
-              </button>
-            </div>
           </div>
 
           <!-- Dedicated Multiplayer Mode Menu -->
@@ -695,8 +678,24 @@
           </div>
           <div class="arena-online-right">
             <span id="arena-opponent-status" class="arena-opponent-status is-online">OPPONENT ONLINE</span>
+            <button type="button" id="btn-claim-victory" class="arcade-btn arcade-btn-xs arcade-btn-primary btn-claim-victory" hidden>
+              CLAIM VICTORY
+            </button>
             <button type="button" id="btn-end-match" class="arcade-btn arcade-btn-xs" data-i18n="onlineMatch.endMatchBtn">
-              END MATCH
+              END GAME
+            </button>
+          </div>
+        </div>
+
+        <!-- Voluntary End Game Request Banner (Incoming Accept/Decline, Waiting, or Declined Notice) -->
+        <div id="arena-end-request-banner" class="arena-end-request-banner" role="status" aria-live="polite" hidden>
+          <span id="arena-end-request-text" class="arena-end-request-text"></span>
+          <div id="arena-end-request-actions" class="arena-end-request-actions" hidden>
+            <button type="button" id="btn-end-req-accept" class="arcade-btn arcade-btn-xs arcade-btn-primary" data-i18n="onlineMatch.endReqAccept">
+              ACCEPT
+            </button>
+            <button type="button" id="btn-end-req-decline" class="arcade-btn arcade-btn-xs" data-i18n="onlineMatch.endReqDecline">
+              DECLINE
             </button>
           </div>
         </div>
@@ -872,6 +871,6 @@
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.9.7"></script>
+  <script type="module" src="./js/main.js?v=0.9.8"></script>
 </body>
 </html>
