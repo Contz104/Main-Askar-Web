@@ -87,6 +87,11 @@ export class UIController {
       loadingBarFill: document.getElementById('loading-bar-fill'),
       loadingStatusText: document.getElementById('loading-status-text'),
 
+      // Global Master Mute Button
+      btnGlobalMute: document.getElementById('btn-global-mute'),
+      globalMuteIcon: document.getElementById('global-mute-icon'),
+      globalMuteLabel: document.getElementById('global-mute-label'),
+
       // Create & Join Room (Phase 8)
       createRoomForm: document.getElementById('create-room-form'),
       createPlayerName: document.getElementById('create-player-name'),
@@ -206,6 +211,7 @@ export class UIController {
         bgmVolume: Number.isFinite(bgm) ? Math.max(0, Math.min(100, Math.round(bgm))) : defaults.bgmVolume,
         sfxVolume: Number.isFinite(sfx) ? Math.max(0, Math.min(100, Math.round(sfx))) : defaults.sfxVolume,
         language: lang,
+        muted: Boolean(parsed.muted),
       };
     } catch {
       return defaults;
@@ -221,9 +227,11 @@ export class UIController {
   }
 
   _applySettings() {
-    // 1. Sync audio volumes
+    // 1. Sync audio volumes & master mute state
     this.audio.setBgmVolume(this.settings.bgmVolume);
     this.audio.setSfxVolume(this.settings.sfxVolume);
+    this.audio.setMuted(Boolean(this.settings.muted));
+    this._syncMuteButton();
 
     if (this.elements.settingBgm) {
       this.elements.settingBgm.value = String(this.settings.bgmVolume);
@@ -456,6 +464,19 @@ export class UIController {
     });
     document.addEventListener('fullscreenchange', () => {
       this._syncFullscreenButton();
+    });
+
+    // Global Master Mute Button + Keyboard Shortcut ('M')
+    this.elements.btnGlobalMute?.addEventListener('click', () => {
+      this._toggleGlobalMute();
+    });
+    document.addEventListener('keydown', (event) => {
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'm') {
+        event.preventDefault();
+        this._toggleGlobalMute();
+      }
     });
 
     // Settings: Reset defaults
@@ -815,6 +836,34 @@ export class UIController {
       // Ignore fullscreen denial on restricted environments
     } finally {
       this._syncFullscreenButton();
+    }
+  }
+
+  _toggleGlobalMute() {
+    this.settings.muted = !Boolean(this.settings.muted);
+    this._saveSettings();
+    this.audio.setMuted(this.settings.muted);
+    this._syncMuteButton();
+    if (!this.settings.muted) {
+      this.audio.playSfx('uiClick');
+    }
+  }
+
+  _syncMuteButton() {
+    const btn = this.elements.btnGlobalMute;
+    if (!btn) return;
+    const isMuted = Boolean(this.settings.muted);
+    const lang = this.settings.language;
+
+    btn.classList.toggle('is-muted', isMuted);
+    btn.setAttribute('aria-pressed', String(isMuted));
+    btn.setAttribute('aria-label', t(lang, isMuted ? 'audio.unmuteAria' : 'audio.muteAria'));
+
+    if (this.elements.globalMuteIcon) {
+      this.elements.globalMuteIcon.textContent = isMuted ? '🔇' : '🔊';
+    }
+    if (this.elements.globalMuteLabel) {
+      this.elements.globalMuteLabel.textContent = t(lang, isMuted ? 'audio.muted' : 'audio.soundOn');
     }
   }
 

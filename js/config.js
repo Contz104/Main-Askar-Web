@@ -81,6 +81,7 @@ export const GAME_CONFIG = Object.freeze({
     bgmVolume: 45,
     sfxVolume: 75,
     language: 'en',
+    muted: false,
   }),
 
   // Reserved match structure constants for future phases

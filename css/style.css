@@ -2406,3 +2406,52 @@ body.scanlines-on .crt-overlay {
     justify-content: space-between;
   }
 }
+
+/* ==========================================================================
+   GLOBAL MASTER MUTE / UNMUTE BUTTON
+   ========================================================================== */
+.global-audio-bar {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 800;
+}
+
+.global-mute-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, rgba(19, 38, 26, 0.96), rgba(9, 16, 11, 0.98));
+  border-color: var(--gold-main);
+  color: var(--gold-bright);
+  box-shadow: 0 3px 0 #050806;
+}
+
+.global-mute-btn .mute-icon {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.global-mute-btn.is-muted {
+  background: linear-gradient(180deg, rgba(72, 20, 20, 0.96), rgba(34, 10, 10, 0.98));
+  border-color: #e05a5a;
+  color: #ffb3b3;
+}
+
+@media (max-width: 768px) {
+  .global-audio-bar {
+    position: static;
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 6px;
+  }
+
+  .global-mute-btn {
+    min-height: 34px;
+    padding: 5px 9px;
+  }
+}

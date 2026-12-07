@@ -23,6 +23,20 @@
 
   <!-- App Shell -->
   <div id="app" class="app-shell">
+    <!-- Global Master Mute / Unmute Button (Accessible on all screens, shortcut: M) -->
+    <div class="global-audio-bar">
+      <button
+        type="button"
+        id="btn-global-mute"
+        class="arcade-btn arcade-btn-xs global-mute-btn"
+        aria-pressed="false"
+        aria-label="Mute all audio"
+        title="Mute / Unmute (M)">
+        <span id="global-mute-icon" class="mute-icon" aria-hidden="true">🔊</span>
+        <span id="global-mute-label">SOUND: ON</span>
+      </button>
+    </div>
+
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
       <div class="loading-box pixel-panel">

@@ -12,6 +12,7 @@ export class AudioManager {
     this.assetLoader = assetLoader;
     this.bgmVolume = 0.45;
     this.sfxVolume = 0.75;
+    this.muted = false;
     this.bgmKey = 'bgmKampung';
     this.bgmAudio = null;
     this.userUnlocked = false;
@@ -61,9 +62,25 @@ export class AudioManager {
     this.sfxVolume = clamped / 100;
   }
 
+  /**
+   * Master Mute / Unmute toggle (preserves configured BGM and SFX volumes).
+   */
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    if (this.bgmAudio) {
+      this.bgmAudio.muted = this.muted;
+    }
+    this._syncBgmPlayback();
+  }
+
+  isMuted() {
+    return this.muted;
+  }
+
   _syncBgmPlayback() {
     if (!this.bgmAudio) return;
-    if (this.bgmVolume <= 0) {
+    this.bgmAudio.muted = this.muted;
+    if (this.muted || this.bgmVolume <= 0) {
       if (!this.bgmAudio.paused) {
         this.bgmAudio.pause();
       }
@@ -84,10 +101,10 @@ export class AudioManager {
 
   /**
    * Play a short UI SFX at the configured SFX volume.
-   * Silently no-ops if volume is 0 or audio asset is missing.
+   * Silently no-ops if muted, volume is 0, or audio asset is missing.
    */
   playSfx(key) {
-    if (this.sfxVolume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0) return;
     const baseAudio = this.assetLoader.getAudio(key);
     if (!baseAudio) return;
 

@@ -18,6 +18,12 @@ export const TRANSLATIONS = Object.freeze({
     'common.comingSoon': 'COMING SOON',
     'common.provisional': 'PROVISIONAL RULESET',
 
+    // Global Mute Button
+    'audio.soundOn': 'SOUND: ON',
+    'audio.muted': 'MUTED',
+    'audio.muteAria': 'Mute all audio',
+    'audio.unmuteAria': 'Unmute audio',
+
     // Main Menu
     'menu.kicker': '★ NOSTALGIC MALAYSIAN PLAYGROUND ★',
     'menu.tagline': '16-BIT CHILDHOOD DUEL',
@@ -288,6 +294,12 @@ export const TRANSLATIONS = Object.freeze({
     'common.menu': '◀ MENU',
     'common.comingSoon': 'AKAN DATANG',
     'common.provisional': 'PERATURAN SEMENTARA',
+
+    // Butang Senyap Global
+    'audio.soundOn': 'BUNYI: HIDUP',
+    'audio.muted': 'SENYAP',
+    'audio.muteAria': 'Senyapkan semua audio',
+    'audio.unmuteAria': 'Hidupkan semula audio',
 
     // Main Menu
     'menu.kicker': '★ EDISI NOSTALGIA KAMPUNG ★',
