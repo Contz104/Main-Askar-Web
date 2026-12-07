@@ -10,7 +10,7 @@ import {
   COMBAT_PHASES,
   listCombatActions,
 } from './combat-config.js';
-import { t } from './i18n.js?v=0.10.0';
+import { t } from './i18n.js?v=0.11.0';
 
 export class CombatUI {
   /**
@@ -48,6 +48,9 @@ export class CombatUI {
     this.lang = language;
     this._bound = false;
     this._lastSnap = null;
+    this._lastActionTapKey = '';
+    this._lastActionTapTs = 0;
+    this._lastConfirmTapTs = 0;
 
     this.hud = {
       p1Card: document.querySelector('.player-hud-left'),
@@ -147,19 +150,26 @@ export class CombatUI {
 
     this.container.addEventListener('click', (event) => {
       if (this.isInputLocked()) return;
+      const now = performance.now();
       const ctrl = this.getActiveController();
       const snap = ctrl?.getSnapshot?.();
       if (!snap) return;
 
       const actionBtn = event.target.closest('button[data-combat-action]');
       if (actionBtn && !actionBtn.disabled) {
+        const tapKey = actionBtn.dataset.combatAction;
+        if (tapKey === this._lastActionTapKey && now - this._lastActionTapTs < 180) return;
+        this._lastActionTapKey = tapKey;
+        this._lastActionTapTs = now;
         const actorSlot = snap.online?.isOnline ? snap.online.localRole : snap.activeTurn;
-        const res = ctrl.selectAction(actorSlot, actionBtn.dataset.combatAction);
+        const res = ctrl.selectAction(actorSlot, tapKey);
         this.audio?.playSfx(res.ok ? 'uiClick' : 'uiError');
         return;
       }
 
       if (event.target.closest('#btn-combat-confirm')) {
+        if (now - this._lastConfirmTapTs < 250) return;
+        this._lastConfirmTapTs = now;
         Promise.resolve(ctrl.confirmAction()).then((res) => {
           this.audio?.playSfx(res?.ok ? 'uiStart' : 'uiError');
         });
@@ -610,9 +620,12 @@ export class CombatUI {
       this.elements.confirmBar.hidden = !isRoundActive;
     }
     if (this.elements.btnConfirm) {
-      this.elements.btnConfirm.disabled = !canActNow || !snap.pendingAction;
-      this.elements.btnConfirm.textContent =
-        hidePreviewActive && snap.pendingAction
+      const submitting = Boolean(online?.isSubmitting);
+      this.elements.btnConfirm.disabled = !canActNow || !snap.pendingAction || submitting;
+      this.elements.btnConfirm.classList.toggle('is-busy', submitting);
+      this.elements.btnConfirm.textContent = submitting
+        ? t(lang, 'onlineMatch.submitting')
+        : hidePreviewActive && snap.pendingAction
           ? t(lang, 'combat.confirmHiddenBtn')
           : t(lang, 'combat.confirmBtn');
     }

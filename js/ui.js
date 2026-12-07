@@ -5,9 +5,9 @@
  * Join Room form validation, fullscreen control, and Phase 1 Arena HUD sync.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.10.0';
-import { NavigationManager } from './navigation.js?v=0.9.8';
-import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.10.0';
+import { GAME_CONFIG } from './config.js?v=0.11.0';
+import { NavigationManager } from './navigation.js?v=0.11.0';
+import { SUPPORTED_LANGUAGES, applyTranslations, t } from './i18n.js?v=0.11.0';
 import { BGM_TRACKS } from './audio.js?v=0.10.0';
 
 const SETTINGS_STORAGE_KEY = 'mainAskarOnline.settings.v2';
@@ -45,6 +45,7 @@ export class UIController {
     onDeclineEndGame,
     onTurnAlertLangChange,
     onTestTurnAlert,
+    isOnlineMatchLive,
   }) {
     this.audio = audioManager;
     this.onStartLocalMatch = onStartLocalMatch;
@@ -69,6 +70,10 @@ export class UIController {
     this.onDeclineEndGame = onDeclineEndGame;
     this.onTurnAlertLangChange = onTurnAlertLangChange;
     this.onTestTurnAlert = onTestTurnAlert;
+    this.isOnlineMatchLive = isOnlineMatchLive || (() => false);
+    this._confirmResolver = null;
+    this._confirmPrevFocus = null;
+    this._startingMatch = false;
 
     this.settings = this._loadSettings();
     this.showArenaGuides = false;
@@ -101,6 +106,14 @@ export class UIController {
       loadingOverlay: document.getElementById('loading-overlay'),
       loadingBarFill: document.getElementById('loading-bar-fill'),
       loadingStatusText: document.getElementById('loading-status-text'),
+      btnLoadingContinue: document.getElementById('btn-loading-continue'),
+
+      // Phase 11 Confirmation Modal
+      confirmModal: document.getElementById('arcade-confirm-modal'),
+      confirmTitle: document.getElementById('confirm-modal-title'),
+      confirmMessage: document.getElementById('confirm-modal-message'),
+      btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
+      btnConfirmOk: document.getElementById('btn-confirm-ok'),
 
       // Global Master Mute Button
       btnGlobalMute: document.getElementById('btn-global-mute'),
@@ -130,6 +143,7 @@ export class UIController {
       btnLobbyReady: document.getElementById('btn-lobby-ready'),
       lobbyReadyBtnLabel: document.getElementById('lobby-ready-btn-label'),
       btnLobbyStart: document.getElementById('btn-lobby-start'),
+      lobbyStartBtnLabel: document.getElementById('lobby-start-btn-label'),
       lobbyRoomStatus: document.getElementById('lobby-room-status'),
       lobbyRoomCode: document.getElementById('lobby-room-code'),
       lobbyModeBadge: document.getElementById('lobby-mode-badge'),
@@ -441,6 +455,26 @@ export class UIController {
           this.navigation.goTo('arena');
         }
       } else if (action === 'exit-arena') {
+        if (this.isOnlineMatchLive()) {
+          this.audio.playSfx('uiClick');
+          const lang = this.settings.language;
+          this.showConfirmDialog({
+            title: t(lang, 'confirm.exitMatchTitle'),
+            message: t(lang, 'confirm.exitMatchMsg'),
+            confirmText: t(lang, 'confirm.exitMatchOk'),
+            cancelText: t(lang, 'confirm.cancel'),
+            danger: true,
+          }).then((ok) => {
+            if (!ok) return;
+            this.audio.playSfx('uiBack');
+            if (typeof this.onReturnToMenu === 'function') {
+              this.onReturnToMenu();
+            } else {
+              this.navigation.goHome();
+            }
+          });
+          return;
+        }
         this.audio.playSfx('uiBack');
         if (typeof this.onReturnToMenu === 'function') {
           this.onReturnToMenu();
@@ -493,11 +527,41 @@ export class UIController {
     });
 
     this.elements.btnLobbyStart?.addEventListener('click', async () => {
-      const res = await this.onStartOnlineMatch?.();
-      this.audio.playSfx(res?.ok ? 'uiStart' : 'uiError');
+      if (this._startingMatch || this.elements.btnLobbyStart?.disabled) return;
+      this._startingMatch = true;
+      const btn = this.elements.btnLobbyStart;
+      const label = this.elements.lobbyStartBtnLabel;
+      const lang = this.settings.language;
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-busy');
+      }
+      if (label) label.textContent = t(lang, 'lobby.startingMatchBtn');
+      try {
+        const res = await this.onStartOnlineMatch?.();
+        this.audio.playSfx(res?.ok ? 'uiStart' : 'uiError');
+      } finally {
+        this._startingMatch = false;
+        if (btn) btn.classList.remove('is-busy');
+        if (label) label.textContent = t(this.settings.language, 'lobby.startMatchBtn');
+        if (this._lastLobbySnap) this.syncLobbyUI(this._lastLobbySnap);
+      }
     });
 
     const handleLeaveLobby = async () => {
+      const lobby = this._lastLobbySnap;
+      if (lobby?.inRoom && lobby.status !== 'CLOSED' && lobby.status !== 'STARTING') {
+        this.audio.playSfx('uiClick');
+        const lang = this.settings.language;
+        const ok = await this.showConfirmDialog({
+          title: t(lang, 'confirm.leaveLobbyTitle'),
+          message: t(lang, lobby.isHost ? 'confirm.leaveLobbyHostMsg' : 'confirm.leaveLobbyGuestMsg'),
+          confirmText: t(lang, 'confirm.leaveLobbyOk'),
+          cancelText: t(lang, 'confirm.cancel'),
+          danger: Boolean(lobby.isHost),
+        });
+        if (!ok) return;
+      }
       this.audio.playSfx('uiBack');
       await this.onLeaveRoom?.();
       if (this.navigation.currentScreen === 'lobby') {
@@ -506,6 +570,27 @@ export class UIController {
     };
     this.elements.btnLobbyLeaveTop?.addEventListener('click', handleLeaveLobby);
     this.elements.btnLobbyLeave?.addEventListener('click', handleLeaveLobby);
+
+    // Loading slow-network continue fallback
+    this.elements.btnLoadingContinue?.addEventListener('click', () => {
+      this.hideLoadingOverlay();
+    });
+
+    // Confirmation modal events
+    this.elements.btnConfirmCancel?.addEventListener('click', () => this._resolveConfirm(false));
+    this.elements.btnConfirmOk?.addEventListener('click', () => this._resolveConfirm(true));
+    this.elements.confirmModal?.addEventListener('click', (event) => {
+      if (event.target === this.elements.confirmModal) {
+        this._resolveConfirm(false);
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.elements.confirmModal && !this.elements.confirmModal.hidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this._resolveConfirm(false);
+      }
+    }, true);
 
     // Claim Victory, End Game Request (Send / Accept / Decline) & Turn Voice Test
     this.elements.btnClaimVictory?.addEventListener('click', async () => {
@@ -634,8 +719,18 @@ export class UIController {
       }
     });
 
-    // Settings: Reset defaults
-    this.elements.btnResetSettings?.addEventListener('click', () => {
+    // Settings: Reset defaults (with confirmation dialog)
+    this.elements.btnResetSettings?.addEventListener('click', async () => {
+      this.audio.playSfx('uiClick');
+      const lang = this.settings.language;
+      const ok = await this.showConfirmDialog({
+        title: t(lang, 'confirm.resetSettingsTitle'),
+        message: t(lang, 'confirm.resetSettingsMsg'),
+        confirmText: t(lang, 'confirm.resetSettingsOk'),
+        cancelText: t(lang, 'confirm.cancel'),
+        danger: true,
+      });
+      if (!ok) return;
       this.settings = { ...GAME_CONFIG.defaultSettings };
       this._saveSettings();
       this._applySettings();
@@ -710,6 +805,7 @@ export class UIController {
     const displayName = this.elements.createPlayerName?.value?.trim() || '';
 
     btn.disabled = true;
+    btn.classList.add('is-busy');
     if (label) label.textContent = t(lang, 'createRoom.creating');
     if (feedback) {
       feedback.textContent = '';
@@ -733,6 +829,7 @@ export class UIController {
       }
     } finally {
       btn.disabled = false;
+      btn.classList.remove('is-busy');
       if (label) label.textContent = t(this.settings.language, 'createRoom.createBtn');
     }
   }
@@ -770,7 +867,10 @@ export class UIController {
     feedback.className = 'form-feedback';
     feedback.textContent = '';
 
-    if (btn) btn.disabled = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+    }
     if (label) label.textContent = t(lang, 'joinRoom.joining');
 
     try {
@@ -786,7 +886,10 @@ export class UIController {
         input.focus();
       }
     } finally {
-      if (btn) btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+      }
       if (label) label.textContent = t(this.settings.language, 'joinRoom.joinBtn');
     }
   }
@@ -968,7 +1071,7 @@ export class UIController {
     // Host-Only Start Match button
     if (this.elements.btnLobbyStart) {
       this.elements.btnLobbyStart.hidden = !lobby.isHost;
-      this.elements.btnLobbyStart.disabled = !lobby.canStartMatch;
+      this.elements.btnLobbyStart.disabled = !lobby.canStartMatch || this._startingMatch;
     }
   }
 
@@ -1073,8 +1176,78 @@ export class UIController {
     }
   }
 
+  showLoadingFallback() {
+    if (this.elements.loadingOverlay?.classList.contains('is-hidden')) return;
+    if (this.elements.loadingStatusText) {
+      this.elements.loadingStatusText.textContent = t(this.settings.language, 'loading.slowHint');
+    }
+    if (this.elements.btnLoadingContinue) {
+      this.elements.btnLoadingContinue.hidden = false;
+    }
+  }
+
   hideLoadingOverlay() {
+    if (this.elements.btnLoadingContinue) {
+      this.elements.btnLoadingContinue.hidden = true;
+    }
     this.elements.loadingOverlay?.classList.add('is-hidden');
+  }
+
+  /**
+   * Reusable accessible pixel-art confirmation modal for destructive/important actions.
+   * Returns a Promise<boolean> resolving true on Confirm, false on Cancel/Escape/Backdrop.
+   */
+  showConfirmDialog({ title, message, confirmText, cancelText, danger = false } = {}) {
+    const modal = this.elements.confirmModal;
+    if (!modal) return Promise.resolve(true);
+
+    if (this._confirmResolver) {
+      this._resolveConfirm(false);
+    }
+
+    const lang = this.settings.language;
+    this._confirmPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    if (this.elements.confirmTitle) {
+      this.elements.confirmTitle.textContent = title || '';
+    }
+    if (this.elements.confirmMessage) {
+      this.elements.confirmMessage.textContent = message || '';
+    }
+    if (this.elements.btnConfirmCancel) {
+      this.elements.btnConfirmCancel.textContent = cancelText || t(lang, 'confirm.cancel');
+    }
+    if (this.elements.btnConfirmOk) {
+      this.elements.btnConfirmOk.textContent = confirmText || 'OK';
+      this.elements.btnConfirmOk.classList.toggle('arcade-btn-danger', Boolean(danger));
+      this.elements.btnConfirmOk.classList.toggle('arcade-btn-primary', !danger);
+    }
+
+    modal.hidden = false;
+    this.elements.btnConfirmCancel?.focus({ preventScroll: true });
+
+    return new Promise((resolve) => {
+      this._confirmResolver = resolve;
+    });
+  }
+
+  _resolveConfirm(accepted) {
+    const modal = this.elements.confirmModal;
+    if (modal) modal.hidden = true;
+    const resolver = this._confirmResolver;
+    this._confirmResolver = null;
+    if (this._confirmPrevFocus && typeof this._confirmPrevFocus.focus === 'function') {
+      try {
+        this._confirmPrevFocus.focus({ preventScroll: true });
+      } catch {
+        // Ignore focus errors if element was detached
+      }
+    }
+    this._confirmPrevFocus = null;
+    if (!accepted) {
+      this.audio?.playSfx('uiBack');
+    }
+    resolver?.(Boolean(accepted));
   }
 
   updateArenaInspection(character) {

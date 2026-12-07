@@ -11,6 +11,8 @@ export const TRANSLATIONS = Object.freeze({
     'loading.title': 'LOADING PADANG...',
     'loading.preparing': 'PREPARING ASSETS',
     'loading.ready': 'READY!',
+    'loading.continueBtn': 'CONTINUE ▶',
+    'loading.slowHint': 'SLOW NETWORK — TAP CONTINUE',
 
     // Common
     'common.back': '◀ BACK',
@@ -31,8 +33,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'HOW TO PLAY',
     'menu.settings': 'SETTINGS',
     'menu.about': 'ABOUT',
-    'menu.phaseBadge': 'PHASE 10 • ANIMATION & SOUND POLISH',
-    'menu.footerNote': 'STARLESS STUDIO • v0.10.0',
+    'menu.phaseBadge': 'PHASE 11 • UI POLISH & MOBILE',
+    'menu.footerNote': 'STARLESS STUDIO • v0.11.0',
 
     // Play Hub
     'online.title': 'PLAY',
@@ -145,7 +147,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.10.0',
+    'about.valVersion': '0.11.0',
     'about.valGenre': 'Casual / Competitive',
     'about.valPlatform': 'Web Browser',
 
@@ -299,7 +301,6 @@ export const TRANSLATIONS = Object.freeze({
     'onlineMatch.oppReconnecting': 'OPPONENT RECONNECTING ({sec}s)...',
     'onlineMatch.oppDisconnectedReady': 'OPPONENT DISCONNECTED',
     'onlineMatch.youReconnecting': 'RECONNECTING...',
-    'onlineMatch.claimVictoryBtn': 'CLAIM VICTORY',
     'onlineMatch.yourTurn': 'YOUR TURN! CHOOSE AN ACTION!',
     'onlineMatch.waitOpponent': 'WAITING FOR {opponent} TO CHOOSE...',
     'onlineMatch.submitting': 'SUBMITTING ACTION...',
@@ -351,6 +352,20 @@ export const TRANSLATIONS = Object.freeze({
     'combat.msgSelectedHidden': '{player} SELECTED A HIDDEN ACTION — PRESS CONFIRM.',
     'combat.confirmHiddenBtn': 'CONFIRM HIDDEN ACTION',
     'onlineMatch.realLifeSub': 'ONLINE REAL LIFE MODE • 1-HIT ELIMINATION',
+
+    // Phase 11 Confirmation Dialogs & Loading States
+    'lobby.startingMatchBtn': 'STARTING MATCH...',
+    'confirm.cancel': 'CANCEL',
+    'confirm.leaveLobbyTitle': 'LEAVE WAITING LOBBY?',
+    'confirm.leaveLobbyHostMsg': 'You are the Host. Leaving will close this room for Player 2.',
+    'confirm.leaveLobbyGuestMsg': 'Leave this Waiting Lobby and return to Play Online?',
+    'confirm.leaveLobbyOk': 'LEAVE ROOM',
+    'confirm.exitMatchTitle': 'EXIT ACTIVE MATCH?',
+    'confirm.exitMatchMsg': 'This online match is still live. Leaving will disconnect you and let your opponent claim victory.',
+    'confirm.exitMatchOk': 'EXIT MATCH',
+    'confirm.resetSettingsTitle': 'RESET SETTINGS?',
+    'confirm.resetSettingsMsg': 'Restore Master, Music, SFX, Voice volume, and Language to defaults?',
+    'confirm.resetSettingsOk': 'RESET',
   }),
 
   ms: Object.freeze({
@@ -358,6 +373,8 @@ export const TRANSLATIONS = Object.freeze({
     'loading.title': 'MEMUATKAN PADANG...',
     'loading.preparing': 'MENYEDIAKAN ASET',
     'loading.ready': 'SEDIA!',
+    'loading.continueBtn': 'TERUSKAN ▶',
+    'loading.slowHint': 'RANGKAIAN PERLAHAN — TEKAN TERUSKAN',
 
     // Common
     'common.back': '◀ KEMBALI',
@@ -378,8 +395,8 @@ export const TRANSLATIONS = Object.freeze({
     'menu.howToPlay': 'CARA BERMAIN',
     'menu.settings': 'TETAPAN',
     'menu.about': 'TENTANG',
-    'menu.phaseBadge': 'FASA 10 • ANIMASI & BUNYI',
-    'menu.footerNote': 'STARLESS STUDIO • v0.10.0',
+    'menu.phaseBadge': 'FASA 11 • UI & MUDAH ALIH',
+    'menu.footerNote': 'STARLESS STUDIO • v0.11.0',
 
     // Play Hub
     'online.title': 'MAIN',
@@ -492,7 +509,7 @@ export const TRANSLATIONS = Object.freeze({
     'about.labelPlatform': 'PLATFORM',
     'about.valTitle': 'MAIN ASKAR ONLINE',
     'about.valDeveloper': 'Starless Studio',
-    'about.valVersion': '0.10.0',
+    'about.valVersion': '0.11.0',
     'about.valGenre': 'Kasual / Kompetitif',
     'about.valPlatform': 'Pelayar Web',
 
@@ -646,7 +663,6 @@ export const TRANSLATIONS = Object.freeze({
     'onlineMatch.oppReconnecting': 'LAWAN MENYAMBUNG SEMULA ({sec}s)...',
     'onlineMatch.oppDisconnectedReady': 'LAWAN TERPUTUS',
     'onlineMatch.youReconnecting': 'MENYAMBUNG SEMULA...',
-    'onlineMatch.claimVictoryBtn': 'TUNTUT KEMENANGAN',
     'onlineMatch.yourTurn': 'GILIRAN ANDA! PILIH AKSI!',
     'onlineMatch.waitOpponent': 'MENUNGGU {opponent} MEMILIH...',
     'onlineMatch.submitting': 'MENGHANTAR AKSI...',
@@ -698,6 +714,20 @@ export const TRANSLATIONS = Object.freeze({
     'combat.msgSelectedHidden': '{player} MEMILIH AKSI RAHSIA — TEKAN SAHKAN.',
     'combat.confirmHiddenBtn': 'SAHKAN AKSI RAHSIA',
     'onlineMatch.realLifeSub': 'MOD REAL LIFE ONLINE • PENYINGKIRAN 1 TEMBAKAN',
+
+    // Dialog Pengesahan & Status Muatan (Fasa 11)
+    'lobby.startingMatchBtn': 'MEMULAKAN...',
+    'confirm.cancel': 'BATAL',
+    'confirm.leaveLobbyTitle': 'TINGGALKAN LOBI?',
+    'confirm.leaveLobbyHostMsg': 'Anda ialah Hos. Keluar sekarang akan menutup bilik ini untuk Pemain 2.',
+    'confirm.leaveLobbyGuestMsg': 'Tinggalkan Lobi Menunggu ini dan kembali ke Main Dalam Talian?',
+    'confirm.leaveLobbyOk': 'KELUAR BILIK',
+    'confirm.exitMatchTitle': 'KELUAR PERLAWANAN?',
+    'confirm.exitMatchMsg': 'Perlawanan online ini masih berlangsung. Keluar akan memutuskan sambungan dan membenarkan lawan menuntut kemenangan.',
+    'confirm.exitMatchOk': 'KELUAR',
+    'confirm.resetSettingsTitle': 'SET SEMULA TETAPAN?',
+    'confirm.resetSettingsMsg': 'Pulihkan kelantangan Utama, Muzik, Kesan Bunyi, Suara dan Bahasa kepada asal?',
+    'confirm.resetSettingsOk': 'SET SEMULA',
   }),
 });
 

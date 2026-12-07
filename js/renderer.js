@@ -5,7 +5,7 @@
  * with image smoothing disabled and graceful missing-sprite fallback.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.10.0';
+import { GAME_CONFIG } from './config.js?v=0.11.0';
 import { GestureRenderer } from './gesture-renderer.js';
 
 export class Renderer {

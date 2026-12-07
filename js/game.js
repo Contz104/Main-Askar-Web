@@ -6,9 +6,9 @@
  * Phase 3 Scope: Character sprite & animation system ONLY (no combat/multiplayer yet).
  */
 
-import { GAME_CONFIG } from './config.js?v=0.10.0';
-import { Character } from './character.js?v=0.10.1';
-import { Renderer } from './renderer.js?v=0.10.0';
+import { GAME_CONFIG } from './config.js?v=0.11.0';
+import { Character } from './character.js?v=0.11.0';
+import { Renderer } from './renderer.js?v=0.11.0';
 import { VfxManager } from './vfx.js?v=0.10.0';
 
 export class Game {
@@ -56,13 +56,16 @@ export class Game {
     this.hoveredId = null;
     this.activeTurnId = 'player1';
     this.isRunning = false;
+    this.isPausedByVisibility = false;
     this.rafId = null;
+    this._resizeRaf = null;
     this.lastTimestamp = 0;
     this.elapsedMs = 0;
     this._actionAnimTimer = null;
 
     this._boundLoop = this._loop.bind(this);
-    this._boundResize = this.handleResize.bind(this);
+    this._boundResize = this._scheduleResize.bind(this);
+    this._boundVisibilityChange = this._handleVisibilityChange.bind(this);
     this._boundPointerDown = this._handlePointerDown.bind(this);
     this._boundPointerMove = this._handlePointerMove.bind(this);
     this._boundPointerLeave = this._handlePointerLeave.bind(this);
@@ -74,8 +77,36 @@ export class Game {
     this.canvas.addEventListener('pointerdown', this._boundPointerDown);
     this.canvas.addEventListener('pointermove', this._boundPointerMove);
     this.canvas.addEventListener('pointerleave', this._boundPointerLeave);
-    window.addEventListener('resize', this._boundResize);
-    window.addEventListener('orientationchange', this._boundResize);
+    window.addEventListener('resize', this._boundResize, { passive: true });
+    window.addEventListener('orientationchange', this._boundResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', this._boundResize, { passive: true });
+    document.addEventListener('visibilitychange', this._boundVisibilityChange);
+  }
+
+  _scheduleResize() {
+    if (this._resizeRaf !== null) return;
+    this._resizeRaf = window.requestAnimationFrame(() => {
+      this._resizeRaf = null;
+      this.handleResize();
+    });
+  }
+
+  _handleVisibilityChange() {
+    if (!this.isRunning) return;
+    if (document.hidden) {
+      this.isPausedByVisibility = true;
+      if (this.rafId !== null) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    } else if (this.isPausedByVisibility) {
+      this.isPausedByVisibility = false;
+      this.lastTimestamp = performance.now();
+      this.handleResize();
+      if (this.rafId === null) {
+        this.rafId = window.requestAnimationFrame(this._boundLoop);
+      }
+    }
   }
 
   start() {
@@ -84,16 +115,24 @@ export class Game {
       return;
     }
     this.isRunning = true;
+    this.isPausedByVisibility = Boolean(document.hidden);
     this.lastTimestamp = performance.now();
     this.handleResize();
-    this.rafId = window.requestAnimationFrame(this._boundLoop);
+    if (!this.isPausedByVisibility) {
+      this.rafId = window.requestAnimationFrame(this._boundLoop);
+    }
   }
 
   stop() {
     this.isRunning = false;
+    this.isPausedByVisibility = false;
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (this._resizeRaf !== null) {
+      window.cancelAnimationFrame(this._resizeRaf);
+      this._resizeRaf = null;
     }
   }
 

@@ -6,10 +6,10 @@ A nostalgic 16-bit pixel-art browser game inspired by the classic Malaysian chil
 
 ## Project Status
 
-- **Current Phase:** Phase 10 — Animation & Sound Polish (`v0.10.0`)
+- **Current Phase:** Phase 11 — UI Polish & Mobile Optimization (`v0.11.0`)
 - **Developer:** Starless Studio
-- **Implemented:** Complete Phases 1–9.5 features (Menu, Bilingual EN/BM, Settings, Red/Blue Soldiers, Hand Gestures, Simultaneous Combat, Best of 3 & Real Life Mode, Online Rooms, Online 1v1 Multiplayer, Firebase Presence Disconnect Detection + Claim Victory, Voluntary End Game Request Accept/Decline, 20-Second Turn Timer + Auto Random Action, Local Hide Preview) + **Phase 10 Animation & Sound Polish**: pooled 16-bit Pixel VFX (`js/vfx.js`: muzzle flash, projectile tracer, reload sparks, shield block burst, hit impact + flash + screen shake, victory confetti, defeat puff & dizzy stars, pulsing turn beacon, countdown warning pulse), **5 Original BGM Themes** (`menu`, `lobby`, `battle`, `victory`, `defeat`), **15+ Distinct Retro SFX**, **4 Independent Audio Volume Sliders** (Master, Music, Sound Effects, Voice) + Mute, and subtle 16-bit UI transitions — 100% **Firebase Spark Free Plan**.
-- **Deferred to Future Phases:** Phase 11 matchmaking / deployment finalization.
+- **Implemented:** Complete Phases 1–10 features + **Phase 11 UI Polish & Mobile Optimization**: unified 16-bit black/gold/dark-green visual design system across every screen, mobile-first responsive layouts for small Android phones (`360×640`), standard/large phones, landscape smartphones (`844×390`), tablets (`768×1024`), and desktops (`1280×820`) with `env(safe-area-inset-*)` and `100dvh` viewport support, touch ergonomics (`touch-action: manipulation`, accidental double-tap debounce, selection prevention on gameplay controls while preserving normal scrolling/inputs), accessible pixel-art confirmation dialogs (leaving Waiting Lobby, exiting active Online Match, resetting Settings), async button busy states, bounded loading-screen safety fallback (never stuck), high-contrast `:focus-visible` outlines, and `visibilitychange` + `visualViewport` mobile performance optimizations — 100% **Firebase Spark Free Plan**.
+- **Deferred to Future Phases:** Phase 12 final release QA & production launch checklist.
 
 ---
 

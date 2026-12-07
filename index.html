@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/style.css?v=0.10.0">
+  <link rel="stylesheet" href="./css/style.css?v=0.11.0">
 </head>
 <body class="scanlines-on">
   <!-- Subtle CRT scanline layer -->
@@ -46,6 +46,9 @@
           <div id="loading-bar-fill" class="loading-bar-fill"></div>
         </div>
         <p id="loading-status-text" class="loading-subtext">PREPARING ASSETS 0%</p>
+        <button type="button" id="btn-loading-continue" class="arcade-btn arcade-btn-xs" data-i18n="loading.continueBtn" hidden>
+          CONTINUE ▶
+        </button>
       </div>
     </div>
 
@@ -91,12 +94,12 @@
         </nav>
 
         <footer class="menu-footer">
-          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 10 • ANIMATION &amp; SOUND POLISH</span>
+          <span class="status-pill" data-i18n="menu.phaseBadge">PHASE 11 • UI POLISH &amp; MOBILE</span>
           <span id="menu-conn-pill" class="conn-pill is-disconnected" role="status" aria-live="polite">
             <span class="conn-dot" aria-hidden="true"></span>
             <span id="menu-conn-label">DISCONNECTED</span>
           </span>
-          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.10.0</span>
+          <span class="footer-note" data-i18n="menu.footerNote">STARLESS STUDIO • v0.11.0</span>
         </footer>
       </div>
     </main>
@@ -380,7 +383,7 @@
             </button>
             <button type="button" id="btn-lobby-start" class="arcade-btn arcade-btn-primary lobby-start-btn" hidden disabled>
               <span class="btn-arrow" aria-hidden="true">▶</span>
-              <span data-i18n="lobby.startMatchBtn">START MATCH</span>
+              <span id="lobby-start-btn-label" data-i18n="lobby.startMatchBtn">START MATCH</span>
             </button>
             <button type="button" id="btn-lobby-leave" class="arcade-btn" data-i18n="lobby.leaveBtn">
               LEAVE ROOM
@@ -675,7 +678,7 @@
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelVersion">VERSION</dt>
-              <dd data-i18n="about.valVersion">0.10.0</dd>
+              <dd data-i18n="about.valVersion">0.11.0</dd>
             </div>
             <div class="spec-item">
               <dt data-i18n="about.labelGenre">GENRE</dt>
@@ -894,10 +897,22 @@
     </section>
   </div>
 
+  <!-- Phase 11: Pixel-Art Confirmation Dialog Modal (Leave Lobby / Exit Active Match / Reset Settings) -->
+  <div id="arcade-confirm-modal" class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message" hidden>
+    <div class="confirm-modal-card pixel-panel">
+      <h3 id="confirm-modal-title" class="confirm-modal-title">CONFIRM ACTION</h3>
+      <p id="confirm-modal-message" class="confirm-modal-message"></p>
+      <div class="confirm-modal-actions">
+        <button type="button" id="btn-confirm-cancel" class="arcade-btn arcade-btn-small">CANCEL</button>
+        <button type="button" id="btn-confirm-ok" class="arcade-btn arcade-btn-small arcade-btn-primary">CONFIRM</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden Developer Testing Panel (Phase 6 — ONLY via ?dev=1 or Ctrl+Shift+D) -->
   <aside id="dev-tools-panel" class="dev-tools-panel" aria-label="Developer Testing Mode" hidden></aside>
 
   <!-- Modular ES6 Entry Point -->
-  <script type="module" src="./js/main.js?v=0.10.1"></script>
+  <script type="module" src="./js/main.js?v=0.11.0"></script>
 </body>
 </html>

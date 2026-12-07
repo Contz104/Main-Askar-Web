@@ -5,7 +5,7 @@
  * Anonymous Auth foundation with live connection status indicators.
  */
 
-import { GAME_CONFIG } from './config.js?v=0.10.0';
+import { GAME_CONFIG } from './config.js?v=0.11.0';
 import { listCharacterConfigs } from './character-config.js?v=0.10.1';
 import { listGestures } from './gesture-config.js';
 import { AssetLoader } from './asset-loader.js';
@@ -14,17 +14,17 @@ import { GestureAssetLoader } from './gesture-loader.js';
 import { GestureStateManager } from './gesture-state.js';
 import { GestureSelectorUI } from './gesture-ui.js';
 import { CombatController } from './combat-controller.js?v=0.9.5';
-import { CombatUI } from './combat-ui.js?v=0.10.0';
+import { CombatUI } from './combat-ui.js?v=0.11.0';
 import { MatchFlowController } from './match-flow.js?v=0.10.0';
 import { DevToolsController } from './dev-tools.js';
 import { AudioManager } from './audio.js?v=0.10.0';
 import { TurnAlertManager } from './turn-alert.js?v=0.10.0';
-import { Game } from './game.js?v=0.10.1';
-import { UIController } from './ui.js?v=0.10.0';
+import { Game } from './game.js?v=0.11.0';
+import { UIController } from './ui.js?v=0.11.0';
 import { firebaseService } from './firebase.js';
 import { RoomManager } from './room-manager.js?v=0.9.8';
 import { OnlineMatchManager } from './online-match.js?v=0.10.0';
-import { t } from './i18n.js?v=0.10.0';
+import { t } from './i18n.js?v=0.11.0';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -149,6 +149,10 @@ async function bootstrap() {
     onRequestEndGame: () => onlineMatch?.requestEndGame(),
     onAcceptEndGame: () => onlineMatch?.acceptEndGameRequest(),
     onDeclineEndGame: () => onlineMatch?.declineEndGameRequest(),
+    isOnlineMatchLive: () => {
+      const st = onlineMatch?.matchData?.status;
+      return Boolean(onlineMatch?.isActive && (st === 'ACTIVE' || st === 'ROUND_OVER'));
+    },
   });
 
   turnAlert.setLanguage(ui.settings.turnAlertLang || ui.settings.language);
@@ -272,6 +276,7 @@ async function bootstrap() {
   }
 
   // Preload shared assets + character sprite sheets + hand gesture PNGs in parallel
+  // Bounded safety timers guarantee players are NEVER stuck on an infinite loading screen.
   let basePct = 0;
   let spritePct = 0;
   let gesturePct = 0;
@@ -281,20 +286,39 @@ async function bootstrap() {
   };
   updateTotalProgress();
 
-  const [assetResult, spriteResult, gestureResult] = await Promise.all([
-    assetLoader.loadAll(({ percent }) => {
-      basePct = percent;
-      updateTotalProgress();
-    }),
-    spriteLoader.loadAllCharacters(listCharacterConfigs(), ({ percent }) => {
-      spritePct = percent;
-      updateTotalProgress();
-    }),
-    gestureLoader.loadAll(listGestures(), ({ percent }) => {
-      gesturePct = percent;
-      updateTotalProgress();
-    }),
-  ]);
+  const slowNetworkTimer = setTimeout(() => {
+    ui.showLoadingFallback();
+  }, 4000);
+
+  let assetResult = { errors: [] };
+  let spriteResult = { errors: [] };
+  let gestureResult = { errors: [] };
+  try {
+    const loadPromise = Promise.all([
+      assetLoader.loadAll(({ percent }) => {
+        basePct = percent;
+        updateTotalProgress();
+      }),
+      spriteLoader.loadAllCharacters(listCharacterConfigs(), ({ percent }) => {
+        spritePct = percent;
+        updateTotalProgress();
+      }),
+      gestureLoader.loadAll(listGestures(), ({ percent }) => {
+        gesturePct = percent;
+        updateTotalProgress();
+      }),
+    ]);
+
+    const timeoutPromise = new Promise((resolve) =>
+      setTimeout(() => resolve([{ errors: ['Asset preload timed out'] }, { errors: [] }, { errors: [] }]), 8000)
+    );
+
+    [assetResult, spriteResult, gestureResult] = await Promise.race([loadPromise, timeoutPromise]);
+  } catch (preloadErr) {
+    console.warn('[MainAskarOnline] Non-fatal preload error:', preloadErr);
+  } finally {
+    clearTimeout(slowNetworkTimer);
+  }
 
   if (assetResult.errors.length > 0) {
     console.warn('[MainAskarOnline] Asset warnings:', assetResult.errors);
@@ -362,5 +386,6 @@ async function bootstrap() {
 document.addEventListener('DOMContentLoaded', () => {
   bootstrap().catch((error) => {
     console.error('[MainAskarOnline] Initialization error:', error);
+    document.getElementById('loading-overlay')?.classList.add('is-hidden');
   });
 });

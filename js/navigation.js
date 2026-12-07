@@ -116,6 +116,10 @@ export class NavigationManager {
     const tag = event.target?.tagName;
     const isInputFocused = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
+    // Let active confirmation dialog handle Escape / keyboard focus itself
+    const confirmModal = document.getElementById('arcade-confirm-modal');
+    if (confirmModal && !confirmModal.hidden) return;
+
     if (event.key === 'Escape' && this.currentScreen !== 'menu') {
       event.preventDefault();
       this.back();
